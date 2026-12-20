@@ -60,6 +60,9 @@ class CpuDifficultyMatchTest {
             val results = (0..47).flatMap { seed ->
                 listOf(play(listOf(first, second), seed), play(listOf(second, first), seed))
             }
+            if (first == CpuDifficulty.EASY) {
+                assertTrue(results.count { it.winner == first } < results.count { it.winner == second }, "easy must stay weaker than $second")
+            }
             println("CPU comparison $first/$second: wins=${results.count { it.winner == first }}/${results.count { it.winner == second }}, " +
                 "noWinner=${results.count { it.winner == null }}, eliminated=${results.sumOf { it.eliminated.count { d -> d == first } }}/" +
                 "${results.sumOf { it.eliminated.count { d -> d == second } }}, averageTurns=${results.map { it.turns }.average()}")
