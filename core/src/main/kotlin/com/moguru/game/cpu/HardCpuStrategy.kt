@@ -10,8 +10,11 @@ class HardCpuStrategy : CpuStrategy {
     override fun choose(observation: CpuObservation): CpuAction? {
         val player = observation.currentPlayer ?: return null
         if (observation.gameState != GameState.PLAYING || observation.waitingForCapture) return null
-        val board = PublicBoard(observation)
-        val tactics = OpponentAssessment(observation, board)
+        // Hide the previewed tile: an intent that changed with each preview could swap two dig candidates forever.
+        val known = observation.pendingDig?.let { observation.copy(tiles = observation.tiles + (it.position to CpuTile(null))) }
+            ?: observation
+        val board = PublicBoard(known)
+        val tactics = OpponentAssessment(known, board)
         val action = when (observation.phase) {
             TurnPhase.DIG -> chooseDig(observation, tactics)
             TurnPhase.MOVE -> {

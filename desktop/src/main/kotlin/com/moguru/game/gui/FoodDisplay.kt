@@ -1,6 +1,7 @@
 package com.moguru.game.gui
 
 import com.moguru.game.engine.TurnPhase
+import java.awt.Point
 import java.awt.Rectangle
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -58,6 +59,12 @@ fun foodCardRect(
         size,
     )
 }
+
+/** Index of the card seen at [point]: index 0 is drawn on top of the cards behind it. */
+fun foodCardIndexAt(point: Point, cellRect: Rectangle, scale: Double, stackSize: Int): Int? =
+    (0 until stackSize).firstOrNull { index ->
+        foodCardRect(cellRect, scale, stackIndex = index, stackSize = stackSize).contains(point)
+    }
 
 const val FOOD_CARD_PADDING = 3
 const val FOOD_CARD_STACK_OFFSET = 6

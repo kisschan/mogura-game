@@ -6,6 +6,7 @@ import com.moguru.game.model.FoodType
 import com.moguru.game.model.Player
 import com.moguru.game.model.Position
 import com.moguru.game.presenter.EAT_ANIMATION_DURATION_MILLIS
+import com.moguru.game.presenter.GameActionResult
 import com.moguru.game.presenter.MoguraGameController
 import com.moguru.game.presenter.TURN_CONSUMPTION_ANIMATION_DURATION_MILLIS
 import com.moguru.game.presenter.TurnConsumptionAnimationEvent
@@ -59,6 +60,23 @@ class TurnConsumptionAnimationTest {
         } finally {
             board.cancelAnimations()
         }
+    }
+
+    @Test
+    fun `a rejected action shows its reason after the refresh that would overwrite it`() = onEdt {
+        val controller = controllerAtEndPhase()
+        val events = mutableListOf<String>()
+        val flow = DesktopActionAnimationFlow(
+            controller = controller,
+            boardPanel = BoardPanel(controller, GuiAssets(), {}),
+            refresh = { events += "refresh" },
+            blockInputs = {},
+            showFailure = { events += it },
+        )
+
+        flow.handle(GameActionResult(false, "reason"))
+
+        assertEquals(listOf("refresh", "reason"), events)
     }
 
     @Test

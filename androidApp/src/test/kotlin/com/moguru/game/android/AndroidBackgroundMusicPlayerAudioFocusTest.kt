@@ -20,12 +20,38 @@ class AndroidBackgroundMusicPlayerAudioFocusTest {
     fun `does not start playback when audio focus is denied`() {
         val events = mutableListOf<String>()
         val mediaPlayer = FakeLoopingMediaPlayer(events)
-        val audioFocus = FakeAndroidAudioFocus(events, requestGranted = false)
+        val audioFocus = FakeAndroidAudioFocus(events, result = AndroidAudioFocusRequestResult.FAILED)
         val player = AudioFocusBackgroundMusicPlayer(mediaPlayer, audioFocus)
 
         player.playLooping()
 
         assertEquals(listOf("focus.request"), events)
+    }
+
+    @Test
+    fun `playback starts when a delayed audio focus request is finally granted`() {
+        val events = mutableListOf<String>()
+        val audioFocus = FakeAndroidAudioFocus(events, result = AndroidAudioFocusRequestResult.DELAYED)
+        val player = AudioFocusBackgroundMusicPlayer(FakeLoopingMediaPlayer(events), audioFocus)
+
+        player.playLooping()
+        player.playLooping()
+        assertEquals(listOf("focus.request"), events)
+
+        player.onAudioFocusGain()
+        assertEquals(listOf("focus.request", "media.start"), events)
+    }
+
+    @Test
+    fun `pause cancels a delayed audio focus request`() {
+        val events = mutableListOf<String>()
+        val audioFocus = FakeAndroidAudioFocus(events, result = AndroidAudioFocusRequestResult.DELAYED)
+        val player = AudioFocusBackgroundMusicPlayer(FakeLoopingMediaPlayer(events), audioFocus)
+
+        player.playLooping()
+        player.pause()
+
+        assertEquals(listOf("focus.request", "focus.abandon"), events)
     }
 
     @Test
@@ -188,11 +214,11 @@ class AndroidBackgroundMusicPlayerAudioFocusTest {
 
     private class FakeAndroidAudioFocus(
         private val events: MutableList<String>,
-        private val requestGranted: Boolean = true,
+        private val result: AndroidAudioFocusRequestResult = AndroidAudioFocusRequestResult.GRANTED,
     ) : AndroidAudioFocus {
-        override fun request(): Boolean {
+        override fun request(): AndroidAudioFocusRequestResult {
             events += "focus.request"
-            return requestGranted
+            return result
         }
 
         override fun abandon() {

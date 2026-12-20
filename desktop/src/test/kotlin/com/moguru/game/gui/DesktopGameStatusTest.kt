@@ -4,6 +4,9 @@ import com.moguru.game.engine.GameState
 import com.moguru.game.model.FoodCard
 import com.moguru.game.model.FoodType
 import com.moguru.game.presenter.MoguraGameController
+import javax.swing.JLabel
+import javax.swing.plaf.basic.BasicHTML
+import javax.swing.text.View
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -29,6 +32,27 @@ class DesktopGameStatusTest {
         }
         assertEquals(GameState.FINISHED, controller.engine!!.checkGameOver())
         assertFinishedWinner(controller)
+    }
+
+    @Test
+    fun `own nest meal names only the choices that are available`() {
+        val controller = MoguraGameController().apply { startNewGame(2) }
+        controller.currentPlayer!!.carryFood(FoodCard(FoodType.BEETLE_LARVA, emptyMap(), isFaceDown = false))
+        repeat(2) { controller.engine!!.advancePhase() }
+        controller.resolveCurrentPlayerPositionEffects()
+        assertTrue(controller.skipPhase().success)
+        val actions = controller.playScreenUiState().actionAvailability
+        assertTrue(actions.canEat && actions.canEndTurn)
+        assertFalse(actions.canCarry || actions.canRob)
+
+        assertEquals("巣のエサを食べるか、ターン終了を選んでください。", desktopGameStatusText(controller))
+    }
+
+    @Test
+    fun `status hint wraps inside the side panel instead of running past its edge`() {
+        val label = JLabel(desktopStatusHtml(desktopPendingDigStatus("めくったタイル", "L字タイル")))
+        val view = label.getClientProperty(BasicHTML.propertyKey) as View
+        assertTrue(view.getMinimumSpan(View.X_AXIS) <= 320f, "the hint needs ${view.getMinimumSpan(View.X_AXIS)} px")
     }
 
     @Test
