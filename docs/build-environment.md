@@ -1,13 +1,29 @@
 # ビルド環境
 
 - JDK 17、Gradle Wrapper 9.8.2、Android Gradle Plugin 9.2.0、Kotlin 2.3.21。
-- ビルドにはリポジトリの `./gradlew`（Windowsでは `.\gradlew.bat`）を使用する。CIも同じWrapperを使い、実行バージョンをログに出力する。
+- ビルドにはリポジトリの `./gradlew` を使用する。このWindows端末では、下記の `.\gradlew-jdk17.bat` を経由して同じWrapperを起動する。CIも同じWrapperを使い、実行バージョンをログに出力する。
 - Android StudioのGradle設定は「Wrapper」を選び、更新後にGradle同期を行う。ローカルに別途インストールした旧Gradleを指定しない。
 
 ```powershell
-.\gradlew.bat --version
-.\gradlew.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
+.\gradlew-jdk17.bat --version
+.\gradlew-jdk17.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
 ```
+
+## このWindows端末のMicrosoft JDK 17設定
+
+2026-11-30に、`C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot` の `release` と実行ファイルのメタデータから、Microsoft OpenJDK `17.0.21.1+2-LTS`（x64）を確認した。確認時にJavaは起動していない。
+
+`gradlew-jdk17.bat` は呼び出し中だけ `JAVA_HOME` をこの場所に設定し、同じJDKの `bin` を `PATH` の先頭に置く。Windows全体の環境変数は変更しない。JDKが存在しなければエラーで止まり、他のJavaには切り替えない。
+
+ローカルの `gradle/gradle-daemon-jvm.properties` は `toolchainVersion=17`・`toolchainVendor=MICROSOFT` に変更し、以前のJava 21取得URLを削除した。このファイルは既存の `.gitignore` により追跡対象外。
+
+専用ランチャーは最初の起動から `org.gradle.java.home` と `org.gradle.java.installations.paths` を上記JDKに固定し、`fromEnv=JAVA_HOME`、`auto-detect=false`、`auto-download=false` を指定する。`--no-daemon` により既存daemonの再利用を避ける（必要な場合は指定JDKで一回限りのdaemonを起動する）。固定引数はユーザー引数の後に渡し、実行対象もこのプロジェクトに固定する。後続の固定引数を無効にしてしまう単独の `--` は、Java起動前にエラーで拒否する。
+
+この設定は専用ランチャー経由で適用する。直接 `gradlew.bat` を呼ぶ場合やIDEからのGradle実行には適用されない。Android Studio本体のJBRは別のため、この変更では更新されない。認証情報を含み得る `gradle.properties`・`local.properties`・署名設定は読み取りも変更もしていない。
+
+設定仕様はGradle公式の[Daemon JVM criteria](https://docs.gradle.org/9.8.2/userguide/gradle_daemon.html#sec:daemon_jvm_criteria)と[Java toolchainの自動検出設定](https://docs.gradle.org/9.8.2/userguide/toolchains.html#sec:auto_detection)を参照。
+
+## Gradle Wrapper
 
 Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)で追跡する3件の脆弱性修正を含む[公式推奨版](https://docs.gradle.org/9.8.2/release-notes.html)（2026-10-25確認）。配布ZIPのSHA-256を `gradle/wrapper/gradle-wrapper.properties` に固定し、Wrapper JARも[公式チェックサム](https://gradle.org/release-checksums/)と照合している。
 
@@ -15,7 +31,7 @@ Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)
 
 [Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.3.21の完全サポート範囲はGradle 9.3.0／AGP 9.0.0まで。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
 
-更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。開発端末では古いビルドが完了した後、旧バージョンのGradleから `--stop` を実行して停止し、新しいWrapperで再開する。新バージョンの `--stop` だけでは旧バージョンのdaemonを停止できない。
+更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。古いJavaの起動を避けるため、今回の切り替えでは旧Javaによる `--stop` は実行しない。専用ランチャーでは `--no-daemon` を使い、既存daemonを再利用せずに起動する。
 
 ## 依存物の固定と検証
 
@@ -24,8 +40,8 @@ Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)
 意図して依存物を更新するときだけ、次を実行する。
 
 ```powershell
-.\gradlew.bat resolveAndLockAll --write-locks --write-verification-metadata sha256
-.\gradlew.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
+.\gradlew-jdk17.bat resolveAndLockAll --write-locks --write-verification-metadata sha256
+.\gradlew-jdk17.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
 ```
 
 生成したハッシュは、その時取得したファイルを記録したものにすぎない。差分と公式配布元のチェックサムを確認してから採用する。不明な検証エラーを消す目的でハッシュを再生成しない。OS別のAndroidビルドツールなど、別環境だけで解決される依存物も同様に照合して追加する。
