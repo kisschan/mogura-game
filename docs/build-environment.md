@@ -33,7 +33,7 @@ Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)
 
 更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。古いJavaの起動を避けるため、今回の切り替えでは旧Javaによる `--stop` は実行しない。専用ランチャーでは `--no-daemon` を使い、既存daemonを再利用せずに起動する。
 
-9.9.4へ更新した端末では、[GHSA-35pj-rg5r-8rpv](https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv)に従い、9.9.4で `--stop` を実行してから `<GRADLE_USER_HOME>/daemon/*/registry.bin` を削除する。[GHSA-pcp8-98xm-c6pr](https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr)のため、異常終了したdaemonがある状態で9.8.2の `--status`・`--stop` は使わない。
+9.9.4へ更新した端末では、[GHSA-35pj-rg5r-8rpv](https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv)に従い、9.9.4で `--stop` を実行してから `<GRADLE_USER_HOME>/daemon/*/registry.bin` を削除する。[GHSA-pcp8-98xm-c6pr](https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr)のため、異常終了したdaemonがある状態で9.8.2の `--status`・`--stop` は使わない。9.9.4の `--stop` は9.8.2のdaemonを止めないため、9.8.2のdaemonは3時間の待機終了か端末の再起動で終わらせてから、`registry.bin` を削除する。
 
 ## 依存物の固定と検証
 
@@ -48,7 +48,7 @@ Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)
 
 生成したハッシュは、その時取得したファイルを記録したものにすぎない。差分と公式配布元のチェックサムを確認してから採用する。不明な検証エラーを消す目的でハッシュを再生成しない。OS別のAndroidビルドツールなど、別環境だけで解決される依存物も同様に照合して追加する。
 
-Android Gradle Pluginのlint・APK署名・テスト基盤は、既知の脆弱性がある版のBouncy Castle・Netty・Guava・jose4j・JDOM・Commons Lang・HttpClientを要求する（2026-12-22確認）。`settings.gradle.kts` の `toolLibraryFixes` で、それより古い要求だけを修正版へ上げている。配布アプリの実行時依存物には含まれない。AGPの更新時は要求版を確認し、修正版以上になった項目を削除する。
+Android Gradle Plugin本体とそのツール（lint・APK署名・bundletool・jetifier・テスト基盤）は、既知の脆弱性がある版のBouncy Castle・Netty・Guava・jose4j・JDOM・Commons Lang・HttpClientを要求する（2026-12-22確認）。`settings.gradle.kts` の `toolLibraryFixes` で、それより古い要求だけを修正版へ上げている。範囲指定や動的な版の要求は変えない。テスト基盤のgRPCは、古い版をNetty 4.1.111以降で使うとデータが壊れる（[grpc-java#11284](https://github.com/grpc/grpc-java/issues/11284)）ため、AGPがエミュレーター制御で使う1.69.1へ揃えている。配布アプリの実行時依存物には含まれない。置き換え前の版のチェックサムは `gradle/verification-metadata.xml` から削除しており、古い版が再び要求されると検証で失敗する。AGPの更新時は `./gradlew buildEnvironment`（AGP本体側。ロックファイルはない）と `androidApp/gradle.lockfile`（lint・テスト基盤）で要求版を確認し、修正版以上になった項目を削除する。
 
 音源作成スクリプト用のローカル `libs/jlayer-1.0.1.jar` は維持し、Javaを起動する前にスクリプト内の固定SHA-256と照合する。更新時はMaven側と同じ公式配布物であることを確認し、この値も併せて更新する。
 

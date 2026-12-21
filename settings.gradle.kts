@@ -14,8 +14,9 @@ dependencyResolutionManagement {
     }
 }
 
-// Android build tools (lint, APK signing, the test platform) request these libraries at versions
-// with known advisories (checked 2026-12-22). Older requests are raised; newer ones are left alone.
+// The Android Gradle Plugin and its tools (lint, APK signing, bundletool, jetifier, the test platform)
+// request these libraries at versions with known advisories (checked 2026-12-22).
+// Older plain versions are raised; newer ones, ranges and dynamic versions are left alone.
 val toolLibraryFixes = mapOf(
     "org.bouncycastle:bcprov-jdk18on" to "1.87",
     "org.bouncycastle:bcpkix-jdk18on" to "1.87",
@@ -28,11 +29,16 @@ val toolLibraryFixes = mapOf(
 ) + listOf(
     "buffer", "codec", "codec-http", "codec-http2", "codec-socks", "common", "handler",
     "handler-proxy", "resolver", "transport", "transport-native-unix-common",
-).associate { "io.netty:netty-$it" to "4.1.139.Final" }
+).associate { "io.netty:netty-$it" to "4.1.139.Final" } +
+    // gRPC before 1.63.2 corrupts data on Netty 4.1.111+ (grpc-java#11284), so the test platform's
+    // gRPC moves with Netty to the version AGP already uses for emulator control.
+    listOf("api", "context", "core", "netty", "protobuf", "protobuf-lite", "services", "stub", "util")
+        .associate { "io.grpc:grpc-$it" to "1.69.1" }
 
 fun releaseNumbers(version: String) = version.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
 
 fun isOlder(version: String, than: String): Boolean {
+    if (version.firstOrNull()?.isDigit() != true || version.any { it in "[](),+" }) return false
     val (a, b) = releaseNumbers(version) to releaseNumbers(than)
     val difference = (0 until maxOf(a.size, b.size)).firstOrNull { a.getOrElse(it) { 0 } != b.getOrElse(it) { 0 } }
     return difference != null && a.getOrElse(difference) { 0 } < b.getOrElse(difference) { 0 }
@@ -40,7 +46,8 @@ fun isOlder(version: String, than: String): Boolean {
 
 check(isOlder("1.79", "1.87") && isOlder("4.5.6", "4.5.14") && isOlder("2.0.6", "2.0.6.1") &&
     isOlder("32.0.1-jre", "33.7.2-jre") && isOlder("4.1.93.Final", "4.1.139.Final") &&
-    !isOlder("1.87", "1.87") && !isOlder("33.8.0-jre", "33.7.2-jre"))
+    isOlder("1.57.2", "1.69.1") && !isOlder("1.87", "1.87") && !isOlder("33.8.0-jre", "33.7.2-jre") &&
+    !isOlder("[1.80,)", "1.87") && !isOlder("1.+", "1.87") && !isOlder("latest.release", "1.87") && !isOlder("", "1.87"))
 
 gradle.beforeProject {
     val raiseToolLibrary = Action<DependencyResolveDetails> {
