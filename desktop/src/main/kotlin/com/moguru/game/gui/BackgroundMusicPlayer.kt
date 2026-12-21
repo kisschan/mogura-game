@@ -51,7 +51,7 @@ internal class SwitchingBackgroundMusicPlayer(
  * Desktop playback adapter for the Swing app. An Android UI should provide its
  * own BackgroundMusicPlayer implementation backed by android.media.MediaPlayer.
  */
-private class JLayerBackgroundMusicPlayer(
+internal class JLayerBackgroundMusicPlayer(
     private val path: String,
     private val classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
 ) : BackgroundMusicPlayer {
