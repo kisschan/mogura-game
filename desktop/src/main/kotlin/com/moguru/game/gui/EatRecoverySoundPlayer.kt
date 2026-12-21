@@ -56,7 +56,7 @@ internal class ShortWavEatRecoverySoundPlayer(
     }
 }
 
-private class JavaxShortAudioClipLoader(
+internal class JavaxShortAudioClipLoader(
     private val classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
 ) : ShortAudioClipLoader {
     override fun load(path: String): ShortAudioClip? = try {
