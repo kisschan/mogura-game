@@ -116,7 +116,7 @@ internal class JLayerBackgroundMusicPlayer(
         }
     }
 
-    private fun openStream(): InputStream? = openBundledAsset(path, classLoader)
+    internal fun openStream(): InputStream? = openBundledAsset(path, classLoader)
 
     override fun close() {
         synchronized(playbackLock) {

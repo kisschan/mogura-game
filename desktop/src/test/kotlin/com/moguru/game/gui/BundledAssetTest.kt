@@ -6,14 +6,10 @@ import java.io.InputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class BundledAssetTest {
@@ -51,23 +47,15 @@ class BundledAssetTest {
         withPlantedFile("planted.mp3", { Files.write(it, ByteArray(0)) }) { relativePath ->
             val bundle = RecordingBundle()
             JLayerBackgroundMusicPlayer(relativePath, bundle).use { player ->
-                player.playLooping()
-                assertTrue(bundle.firstAsk.await(5, TimeUnit.SECONDS), "the bundle was never asked")
-                // Playing the planted file instead would loop and ask again.
-                Thread.sleep(200)
+                player.openStream().use { stream -> assertNull(stream) }
             }
             assertEquals(listOf(relativePath), bundle.asked)
         }
 
     private class RecordingBundle : ClassLoader(null) {
-        val asked = CopyOnWriteArrayList<String>()
-        val firstAsk = CountDownLatch(1)
+        val asked = mutableListOf<String>()
 
-        override fun getResourceAsStream(name: String): InputStream? {
-            asked += name
-            firstAsk.countDown()
-            return null
-        }
+        override fun getResourceAsStream(name: String): InputStream? = null.also { asked += name }
     }
 
     private fun withPlantedFile(name: String, write: (Path) -> Unit, check: (relativePath: String) -> Unit) {
