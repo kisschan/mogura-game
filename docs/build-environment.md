@@ -1,6 +1,6 @@
 # ビルド環境
 
-- JDK 17、Gradle Wrapper 9.8.2、Android Gradle Plugin 9.2.0、Kotlin 2.3.21。
+- JDK 17、Gradle Wrapper 9.9.4、Android Gradle Plugin 9.2.0、Kotlin 2.3.21。
 - ビルドにはリポジトリの `./gradlew` を使用する。このWindows端末では、下記の `.\gradlew-jdk17.bat` を経由して同じWrapperを起動する。CIも同じWrapperを使い、実行バージョンをログに出力する。
 - Android StudioのGradle設定は「Wrapper」を選び、更新後にGradle同期を行う。ローカルに別途インストールした旧Gradleを指定しない。
 
@@ -21,17 +21,19 @@
 
 この設定は専用ランチャー経由で適用する。直接 `gradlew.bat` を呼ぶ場合やIDEからのGradle実行には適用されない。Android Studio本体のJBRは別のため、この変更では更新されない。認証情報を含み得る `gradle.properties`・`local.properties`・署名設定は読み取りも変更もしていない。
 
-設定仕様はGradle公式の[Daemon JVM criteria](https://docs.gradle.org/9.8.2/userguide/gradle_daemon.html#sec:daemon_jvm_criteria)と[Java toolchainの自動検出設定](https://docs.gradle.org/9.8.2/userguide/toolchains.html#sec:auto_detection)を参照。
+設定仕様はGradle公式の[Daemon JVM criteria](https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:daemon_jvm_criteria)と[Java toolchainの自動検出設定](https://docs.gradle.org/9.9.4/userguide/toolchains.html#sec:auto_detection)を参照。
 
 ## Gradle Wrapper
 
-Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)で追跡する3件の脆弱性修正を含む[公式推奨版](https://docs.gradle.org/9.8.2/release-notes.html)（2026-10-25確認）。配布ZIPのSHA-256を `gradle/wrapper/gradle-wrapper.properties` に固定し、Wrapper JARも[公式チェックサム](https://gradle.org/release-checksums/)と照合している。
+Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)で追跡する脆弱性を含め、9.8.2が該当する9件の修正をすべて含む[公式推奨版](https://docs.gradle.org/9.9.4/release-notes.html)（2026-12-22確認）。9.9.1〜9.9.3では一部が残るため使わない。配布ZIPのSHA-256を `gradle/wrapper/gradle-wrapper.properties` に固定し、Wrapper JARも[公式チェックサム](https://gradle.org/release-checksums/)と照合している。
 
 配布ZIPの取得で一時的なHTTP 504などが発生した場合、Wrapperは1秒・2秒・4秒の待機を挟んで最大3回再試行する（初回を含め最大4回）。接続・読み取りのタイムアウトは60秒。取得後は固定SHA-256で検証し、不一致や再試行後も続く取得失敗はエラーとして終了する。
 
 [Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.3.21の完全サポート範囲はGradle 9.3.0／AGP 9.0.0まで。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
 
 更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。古いJavaの起動を避けるため、今回の切り替えでは旧Javaによる `--stop` は実行しない。専用ランチャーでは `--no-daemon` を使い、既存daemonを再利用せずに起動する。
+
+9.9.4へ更新した端末では、[GHSA-35pj-rg5r-8rpv](https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv)に従い、9.9.4で `--stop` を実行してから `<GRADLE_USER_HOME>/daemon/*/registry.bin` を削除する。[GHSA-pcp8-98xm-c6pr](https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr)のため、異常終了したdaemonがある状態で9.8.2の `--status`・`--stop` は使わない。
 
 ## 依存物の固定と検証
 
