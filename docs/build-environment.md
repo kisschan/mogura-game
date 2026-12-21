@@ -1,6 +1,6 @@
 # ビルド環境
 
-- JDK 17、Gradle Wrapper 9.9.4、Android Gradle Plugin 9.2.0、Kotlin 2.3.21。
+- JDK 17、Gradle Wrapper 9.9.4、Android Gradle Plugin 9.2.0、Kotlin 2.4.21。
 - ビルドにはリポジトリの `./gradlew` を使用する。このWindows端末では、下記の `.\gradlew-jdk17.bat` を経由して同じWrapperを起動する。CIも同じWrapperを使い、実行バージョンをログに出力する。
 - Android StudioのGradle設定は「Wrapper」を選び、更新後にGradle同期を行う。ローカルに別途インストールした旧Gradleを指定しない。
 
@@ -29,7 +29,7 @@ Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)
 
 配布ZIPの取得で一時的なHTTP 504などが発生した場合、Wrapperは1秒・2秒・4秒の待機を挟んで最大3回再試行する（初回を含め最大4回）。接続・読み取りのタイムアウトは60秒。取得後は固定SHA-256で検証し、不一致や再試行後も続く取得失敗はエラーとして終了する。
 
-[Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.3.21の完全サポート範囲はGradle 9.3.0／AGP 9.0.0まで。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
+[Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.4.21の完全サポート範囲はGradle 9.7.0／AGP 9.3.1まで（2026-12-22確認）。Kotlin 2.3.21のKotlin Gradle pluginには[GHSA-r937-wjx7-w2jp](https://github.com/advisories/GHSA-r937-wjx7-w2jp)があるため、修正済みの2.4系を使う。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
 
 更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。古いJavaの起動を避けるため、今回の切り替えでは旧Javaによる `--stop` は実行しない。専用ランチャーでは `--no-daemon` を使い、既存daemonを再利用せずに起動する。
 
@@ -47,6 +47,8 @@ Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)
 ```
 
 生成したハッシュは、その時取得したファイルを記録したものにすぎない。差分と公式配布元のチェックサムを確認してから採用する。不明な検証エラーを消す目的でハッシュを再生成しない。OS別のAndroidビルドツールなど、別環境だけで解決される依存物も同様に照合して追加する。
+
+Android Gradle Pluginのlint・APK署名・テスト基盤は、既知の脆弱性がある版のBouncy Castle・Netty・Guava・jose4j・JDOM・Commons Lang・HttpClientを要求する（2026-12-22確認）。`settings.gradle.kts` の `toolLibraryFixes` で、それより古い要求だけを修正版へ上げている。配布アプリの実行時依存物には含まれない。AGPの更新時は要求版を確認し、修正版以上になった項目を削除する。
 
 音源作成スクリプト用のローカル `libs/jlayer-1.0.1.jar` は維持し、Javaを起動する前にスクリプト内の固定SHA-256と照合する。更新時はMaven側と同じ公式配布物であることを確認し、この値も併せて更新する。
 
