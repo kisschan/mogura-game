@@ -1,7 +1,6 @@
 package com.moguru.game.gui
 
 import javazoom.jl.player.Player
-import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -117,13 +116,7 @@ private class JLayerBackgroundMusicPlayer(
         }
     }
 
-    private fun openStream(): InputStream? {
-        val file = File(path)
-        if (file.exists()) return file.inputStream()
-
-        val resourcePath = path.removePrefix("assets/").replace('\\', '/')
-        return classLoader.getResourceAsStream(resourcePath)
-    }
+    private fun openStream(): InputStream? = openBundledAsset(path, classLoader)
 
     override fun close() {
         synchronized(playbackLock) {

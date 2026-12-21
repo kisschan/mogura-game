@@ -1,7 +1,6 @@
 package com.moguru.game.gui
 
 import java.io.BufferedInputStream
-import java.io.File
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
 
@@ -61,15 +60,8 @@ private class JavaxShortAudioClipLoader(
     private val classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
 ) : ShortAudioClipLoader {
     override fun load(path: String): ShortAudioClip? = try {
-        val file = File(path)
-        val audioInput = if (file.exists()) {
-            AudioSystem.getAudioInputStream(file)
-        } else {
-            val resourcePath = path.removePrefix("assets/").replace('\\', '/')
-            val stream = classLoader.getResourceAsStream(resourcePath) ?: return null
-            AudioSystem.getAudioInputStream(BufferedInputStream(stream))
-        }
-        audioInput.use { input ->
+        val stream = openBundledAsset(path, classLoader) ?: return null
+        AudioSystem.getAudioInputStream(BufferedInputStream(stream)).use { input ->
             val clip = AudioSystem.getClip()
             try {
                 clip.open(input)

@@ -32,7 +32,7 @@ import java.awt.event.MouseEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
-import java.io.File
+import java.io.InputStream
 import javax.imageio.ImageIO
 import javax.swing.BorderFactory
 import javax.swing.Box
@@ -1914,20 +1914,18 @@ internal fun foodImagePath(type: FoodType): String = when (type) {
     FoodType.FROG -> "assets/images/foods/food_frog.jpg"
 }
 
+/** Opens an asset packaged with the app; a same-named file in the working directory is never read. */
+internal fun openBundledAsset(
+    path: String,
+    classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
+): InputStream? = classLoader.getResourceAsStream(path.removePrefix("assets/").replace('\\', '/'))
+
 class GuiAssets {
     private val cache = mutableMapOf<String, BufferedImage?>()
     private val visibleBoundsCache = mutableMapOf<BufferedImage, Rectangle>()
 
     fun load(path: String): BufferedImage? =
-        cache.getOrPut(path) {
-            val file = File(path)
-            if (file.exists()) {
-                ImageIO.read(file)
-            } else {
-                val resourcePath = path.removePrefix("assets/").replace('\\', '/')
-                Thread.currentThread().contextClassLoader.getResourceAsStream(resourcePath)?.use(ImageIO::read)
-            }
-        }
+        cache.getOrPut(path) { openBundledAsset(path)?.use(ImageIO::read) }
 
     fun tileImage(shape: TileShape): BufferedImage? = load(
         when (shape) {
