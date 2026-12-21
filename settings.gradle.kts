@@ -30,8 +30,8 @@ val toolLibraryFixes = mapOf(
     "buffer", "codec", "codec-http", "codec-http2", "codec-socks", "common", "handler",
     "handler-proxy", "resolver", "transport", "transport-native-unix-common",
 ).associate { "io.netty:netty-$it" to "4.1.139.Final" } +
-    // gRPC before 1.63.2 corrupts data on Netty 4.1.111+ (grpc-java#11284), so the test platform's
-    // gRPC moves with Netty to the version AGP already uses for emulator control.
+    // Older gRPC corrupts data on Netty 4.1.111+ (grpc-java#11284; upstream advises 1.63.2, 1.64.2,
+    // 1.65.1 or later), so the test platform's gRPC moves to the version AGP uses for emulator control.
     listOf("api", "context", "core", "netty", "protobuf", "protobuf-lite", "services", "stub", "util")
         .associate { "io.grpc:grpc-$it" to "1.69.1" }
 
