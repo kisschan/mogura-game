@@ -658,9 +658,9 @@ class MoguraGameController(
         return resolveCaptureRoll()
     }
 
-    /** ルーレットを止めて出目を確定する（演出はUI側で継続する）。 */
+    /** ルーレットを止めて出目を確定する（演出はUI側で継続する）。逃走なしのエサには振らない。 */
     fun rollCaptureDice(): GameActionResult {
-        val pending = pendingCaptureRoll
+        val pending = pendingCaptureRoll?.takeIf { it.food.escapeMap.isNotEmpty() }
             ?: return GameActionResult(false, "ダイス判定はありません。")
         if (pending.roll != null) {
             return GameActionResult(false, "すでにダイスは振られています。")
@@ -921,6 +921,13 @@ class MoguraGameController(
         }
         return last
     }
+
+    /**
+     * 現在のプレイヤーの操作を待っているか。選べる操作があり、[autoAdvanceWhileNoChoice] では進まない局面で `true`。
+     * 出目が確定したダイスは着地のあと自動で解決するため、操作待ちに含めない。
+     */
+    val awaitsChoice: Boolean
+        get() = engine?.gameState == GameState.PLAYING && pendingCaptureRoll?.roll == null && hasGenuineChoice()
 
     private fun hasGenuineChoice(): Boolean {
         val current = engine ?: return false

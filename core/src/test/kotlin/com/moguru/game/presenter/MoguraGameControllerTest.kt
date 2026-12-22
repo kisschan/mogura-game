@@ -565,6 +565,24 @@ class MoguraGameControllerTest {
     }
 
     @Test
+    fun `roll capture dice fails for a food that cannot escape`() {
+        val controller = testController()
+        controller.startNewGame(2)
+        val engine = controller.engine!!
+        val player = controller.currentPlayer!!
+        placeFoodForCapture(engine, player, FoodCard(FoodType.BEETLE_LARVA, emptyMap(), isFaceDown = true))
+        engine.advancePhase()
+        engine.advancePhase()
+        controller.captureCurrentPosition()
+        val before = controller.exportSnapshot()
+
+        assertFalse(controller.rollCaptureDice().success, "逃走なしのエサにダイス判定はない")
+
+        assertEquals(before, controller.exportSnapshot())
+        assertTrue(controller.resolveCaptureRoll().success, "ダイスを振らずに確定できる")
+    }
+
+    @Test
     fun `resolve capture roll fails before dice is rolled`() {
         val controller = testController()
         controller.startNewGame(2)

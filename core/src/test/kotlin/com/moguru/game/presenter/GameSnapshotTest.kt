@@ -148,7 +148,7 @@ class GameSnapshotTest {
                 val resumed = MoguraGameController.fromSnapshot(checkpoint, FixedDiceRoller(listOf(6)), FixedShuffler())
                 assertEquals(checkpoint, resumed.exportSnapshot())
                 val action: (MoguraGameController) -> GameActionResult = when {
-                    original.pendingCaptureRoll != null -> if (original.pendingCaptureRoll!!.roll == null) {
+                    original.pendingCaptureRoll != null -> if (original.pendingCaptureRoll!!.run { roll == null && food.escapeMap.isNotEmpty() }) {
                         { it.rollCaptureDice() }
                     } else { { it.resolveCaptureRoll() } }
                     original.pendingDigPlacement != null -> { { it.confirmPendingDig() } }
