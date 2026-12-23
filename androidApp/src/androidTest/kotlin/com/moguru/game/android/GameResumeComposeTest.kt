@@ -26,11 +26,11 @@ class GameResumeComposeTest {
         composeRule.onNodeWithTag("game-board").assertIsDisplayed()
         composeRule.runOnIdle { current.value.returnToSetup() }
         composeRule.onNodeWithText("新しく始める").performClick()
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
         composeRule.onNodeWithText("前のゲームの保存データに上書きします。").assertIsDisplayed()
         composeRule.onNodeWithText("戻る", useUnmergedTree = true).performClick()
         composeRule.runOnIdle { assertEquals(checkpoint, store.load()!!.game) }
-        composeRule.onNodeWithText("前のゲームに戻る").performClick()
+        composeRule.onNodeWithText("前のゲームに戻る").performScrollTo().performClick()
         composeRule.onNodeWithText("続きから").assertIsDisplayed()
         assertFalse(first.uiState.value.persistence.saveFailed)
     }
@@ -48,7 +48,7 @@ class GameResumeComposeTest {
         }
         val viewModel = vm(store)
         composeRule.setContent { MoguraGameScreen(viewModel = viewModel) }
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
         composeRule.onNodeWithText("保存できませんでした").assertIsDisplayed()
         composeRule.runOnIdle { fail = false }
         composeRule.onNodeWithText("再試行").performClick()

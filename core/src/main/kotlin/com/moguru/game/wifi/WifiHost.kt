@@ -76,15 +76,17 @@ class WifiHost(
         send(connection, WifiHostMessage.Hello(WIFI_PROTOCOL_VERSION, room.matchId))
     }
 
-    fun onMessage(connection: Long, message: WifiClientMessage) {
+    /** Returns true if [message] is an operation that now waits for [takeOperation]. */
+    fun onMessage(connection: Long, message: WifiClientMessage): Boolean {
         // What a connection sent before the host closed it may still arrive.
-        if (connection !in open) return
+        if (connection !in open) return false
         when (message) {
             is WifiClientMessage.Join -> join(connection, message)
             WifiClientMessage.Leave -> leave(connection)
-            is WifiClientMessage.Operation -> hold(connection, message)
+            is WifiClientMessage.Operation -> return hold(connection, message)
             WifiClientMessage.Ping -> Unit
         }
+        return false
     }
 
     /**
@@ -245,13 +247,20 @@ class WifiHost(
         announce()
     }
 
-    private fun hold(connection: Long, message: WifiClientMessage.Operation) {
-        if (connection !in secrets) return onInvalid(connection)
+    private fun hold(connection: Long, message: WifiClientMessage.Operation): Boolean {
+        if (connection !in secrets) {
+            onInvalid(connection)
+            return false
+        }
         val operation = Held(connection, message.id, message.basedOn, message.operation)
         // One operation of a device at a time: another one before the answer is a duplicate.
         val duplicate = held.any { it.connection == connection } || applying?.connection == connection
         // What cannot be applied is answered at once, however busy the host is.
-        if (paused || duplicate || !mayApply(operation)) answer(operation, WifiOutcome.REJECTED) else held += operation
+        if (paused || duplicate || !mayApply(operation)) {
+            answer(operation, WifiOutcome.REJECTED)
+            return false
+        }
+        return held.add(operation)
     }
 
     /** The checks of 17.4 that come before the rules: the sender's seat, the latest result, whose turn it is. */

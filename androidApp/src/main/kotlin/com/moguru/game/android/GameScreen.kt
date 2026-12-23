@@ -3,6 +3,7 @@ package com.moguru.game.android
 import com.moguru.game.cpu.CpuDifficulty
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -253,16 +254,23 @@ private val LocalAndroidSoundEffectPlayer = staticCompositionLocalOf<AndroidSoun
 /** Counts the menu, dialog and history layers that hold CPU turns while they cover the board. */
 private class CpuPauseLayers {
     var open by mutableIntStateOf(0)
+
+    /** Those of them behind which a participant's device of a Wi-Fi match skips the playback (17.5). */
+    var covering by mutableIntStateOf(0)
 }
 
 private val LocalCpuPauseLayers = staticCompositionLocalOf<CpuPauseLayers?> { null }
 
 @Composable
-private fun PauseCpuWhileShown() {
+private fun PauseCpuWhileShown(coversPlayback: Boolean = false) {
     val layers = LocalCpuPauseLayers.current ?: return
     DisposableEffect(layers) {
         layers.open++
-        onDispose { layers.open-- }
+        if (coversPlayback) layers.covering++
+        onDispose {
+            layers.open--
+            if (coversPlayback) layers.covering--
+        }
     }
 }
 
@@ -280,8 +288,17 @@ internal fun MoguraGameScreen(
     var showAudioSettings by remember { mutableStateOf(false) }
     var showRules by rememberSaveable(state.playbackGeneration, state.persistence.showEntry) { mutableStateOf(false) }
     val cpuPauseLayers = remember { CpuPauseLayers() }
-    val cpuPlayScreenClear = state.isGameStarted && !showRules && !showAudioSettings &&
-        cpuPauseLayers.open == 0
+    val wifiPlay = state.wifi.play
+    val wifiPaused = wifiPlay?.pauses.orEmpty().isNotEmpty()
+    // A participant's device of a Wi-Fi match goes on behind its menu and its questions. Only 「遊び方」,
+    // the volume and the history make it skip what it did not show (17.5).
+    val pauseLayers = if (wifiPlay?.host == false) cpuPauseLayers.covering else cpuPauseLayers.open
+    val cpuPlayScreenClear = state.isGameStarted && !showRules && !showAudioSettings && pauseLayers == 0
+    var confirmWifiLeave by remember(wifiPlay != null) { mutableStateOf(false) }
+    // 「戻る」 during a Wi-Fi match asks before it leaves (17.6). It is the first handler here, so whatever
+    // is open in front of the board (the rules, the dice, the playback, a save in progress) keeps its own.
+    BackHandler(enabled = wifiPlay != null) { confirmWifiLeave = true }
+    WifiKeepScreenOn(state.wifi.activity)
 
     val hasWinner = state.gameResult?.winnerPlayerId != null
     LaunchedEffect(state.isGameStarted, hasWinner) {
@@ -310,10 +327,13 @@ internal fun MoguraGameScreen(
     val playbackShown = state.captureAnimation != null || state.eatAnimation != null ||
         state.turnConsumptionAnimation != null
     // 16.1: practice keeps the HUD menu's restart and exit reachable by touch and screen readers, so
-    // the dice and playback layers cover only the area below the HUD. Matches keep full coverage.
-    val practiceHudKept = state.isGameStarted && state.tutorial != null
+    // the dice and playback layers cover only the area below the HUD. A Wi-Fi match keeps its menu in
+    // reach the same way (17.5). Other matches keep full coverage.
+    val hudKept = state.isGameStarted && (state.tutorial != null || wifiPlay != null)
     val safeDrawingTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
-    val playLayerArea = if (practiceHudKept) Modifier.belowPlayHud(safeDrawingTop) else Modifier
+    val playLayerArea = if (hudKept) Modifier.belowPlayHud(safeDrawingTop) else Modifier
+    // Behind the pause display (17.6) a screen reader finds nothing of the dice and the playback either.
+    val playbackLayerArea = if (wifiPaused) playLayerArea.clearAndSetSemantics {} else playLayerArea
 
     MaterialTheme {
         CompositionLocalProvider(
@@ -332,8 +352,8 @@ internal fun MoguraGameScreen(
                                 if (
                                     showRules ||
                                     state.persistence.busy || state.persistence.saveFailed ||
-                                    // In practice PlayScreen hides only the board and action bar instead.
-                                    (playbackShown && !practiceHudKept)
+                                    // With the HUD kept, PlayScreen hides only the board and action bar instead.
+                                    (playbackShown && !hudKept)
                                 ) {
                                     Modifier.clearAndSetSemantics {}
                                 } else {
@@ -342,6 +362,8 @@ internal fun MoguraGameScreen(
                             ),
                     ) {
                         val tutorialMenu = state.tutorialMenu
+                        val wifiRoom = state.wifi.room
+                        val wifiJoin = state.wifi.join
                         if (state.isGameStarted) {
                             PlayScreen(
                                 state = state,
@@ -349,7 +371,12 @@ internal fun MoguraGameScreen(
                                 audioSettings = audioSettings,
                                 onAudioSettingsClick = { showAudioSettings = true },
                                 onRulesClick = { showRules = true },
+                                onWifiLeave = { confirmWifiLeave = true },
                             )
+                        } else if (wifiRoom != null) {
+                            WifiRoomScreen(wifiRoom, viewModel)
+                        } else if (wifiJoin != null) {
+                            WifiJoinScreen(wifiJoin, viewModel)
                         } else if (tutorialMenu != null) {
                             TutorialMenuScreen(
                                 menu = tutorialMenu,
@@ -370,6 +397,9 @@ internal fun MoguraGameScreen(
                                 tutorialResume = state.tutorialResume,
                                 onPractice = viewModel::openTutorialMenu,
                                 onResumePractice = viewModel::resumeInterruptedTutorial,
+                                wifiCanReturn = state.wifi.canReturn,
+                                onWifiCreate = viewModel::createWifiRoom,
+                                onWifiJoin = viewModel::openWifiJoin,
                             )
                         } else {
                             SetupScreen(
@@ -390,17 +420,22 @@ internal fun MoguraGameScreen(
                                 onFinished = {
                                     viewModel.finishDiceRoulette(playbackGeneration, diceRouletteEventId)
                                 },
-                                cpuControlled = state.cpuTurn,
+                                // A roll that a person at another device stops is shown like a CPU's (17.5).
+                                cpuControlled = state.cpuTurn || state.otherPersonTurn,
                                 cpuSpinning = state.cpuRouletteSpinning,
-                                modifier = playLayerArea,
+                                modifier = playbackLayerArea,
+                                cpuStatusLabel = if (state.otherPersonTurn) wifiRouletteStatusLabel() else rouletteCpuStatusLabel(),
                             )
                         }
                         val gameResult = state.gameResult
-                        if (state.showGameResultOverlay && gameResult != null) {
+                        // Not over the question of leaving, which may have been open when the match ended.
+                        if (state.showGameResultOverlay && gameResult != null && !confirmWifiLeave) {
                             GameResultOverlay(
                                 result = gameResult,
                                 onViewBoard = viewModel::dismissGameResultOverlay,
-                                onNewGame = viewModel::returnToSetup,
+                                // 17.5: after a Wi-Fi match the question of leaving it, and no word of a rematch.
+                                onNewGame = if (wifiPlay != null) ({ confirmWifiLeave = true }) else viewModel::returnToSetup,
+                                newGameLabel = if (wifiPlay != null) "設定へ戻る" else "もう一度",
                             )
                         }
                         val completion = state.tutorialCompletion
@@ -430,13 +465,17 @@ internal fun MoguraGameScreen(
                     }
                     if (!showRules) {
                         state.captureAnimation?.let { animation ->
-                            CaptureAnimationInputBlocker(animation.event, playLayerArea)
+                            CaptureAnimationInputBlocker(animation.event, playbackLayerArea)
                         }
                         state.eatAnimation?.let { event ->
-                            EatAnimationInputBlocker(event, playLayerArea)
+                            EatAnimationInputBlocker(event, playbackLayerArea)
                         }
                         state.turnConsumptionAnimation?.let { event ->
-                            TurnConsumptionAnimationInputBlocker(event, playLayerArea)
+                            TurnConsumptionAnimationInputBlocker(event, playbackLayerArea)
+                        }
+                        // After the layers above, so in front of the dice and the playback (17.6).
+                        if (wifiPlay != null && wifiPaused) {
+                            WifiPauseOverlay(wifiPlay, onLeave = { confirmWifiLeave = true }, modifier = playLayerArea)
                         }
                     }
                     if (showRules) {
@@ -454,6 +493,21 @@ internal fun MoguraGameScreen(
                         )
                     }
                     GameSaveDialogs(state.persistence, viewModel)
+                    // While a save has failed, the host is offered the retry alone (17.6 d).
+                    if (wifiPlay != null && confirmWifiLeave && !state.persistence.saveFailed) {
+                        // On the host this holds the match, as its menu does (17.6 c).
+                        PauseCpuWhileShown()
+                        WifiConfirmDialog(
+                            title = wifiLeaveQuestion(wifiPlay.host),
+                            // The screen is kept on for a room and a running match only: without it the match is over.
+                            text = wifiLeaveConsequence(wifiPlay.host, finished = state.wifi.activity == null),
+                            confirmLabel = wifiLeaveLabel(wifiPlay.host),
+                            // Gone with the match. It stays if a save in progress keeps the device from leaving yet.
+                            onConfirm = viewModel::returnToSetup,
+                            onDismiss = { confirmWifiLeave = false },
+                        )
+                    }
+                    state.wifi.notice?.let { WifiNoticeDialog(it, viewModel::dismissWifiNotice) }
                     if (state.persistence.busy) GameSaveInputBlocker()
                 }
             }
@@ -490,7 +544,7 @@ internal fun EatRecoverySoundEffect(
 }
 
 @Composable
-private fun soundEffectClick(
+internal fun soundEffectClick(
     effect: AndroidSoundEffect = AndroidSoundEffect.BUTTON_PRESS,
     onClick: () -> Unit,
 ): () -> Unit {
@@ -562,6 +616,7 @@ private fun CompactGameMenuButton(
     practice: AndroidTutorialUiState? = null,
     onRestartPracticeChapter: () -> Unit = {},
     onExitPractice: () -> Unit = {},
+    newGameLabel: String = "新規ゲーム",
 ) {
     var expanded by remember { mutableStateOf(false) }
     if (expanded) PauseCpuWhileShown()
@@ -660,7 +715,7 @@ private fun CompactGameMenuButton(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = "新規ゲーム",
+                            text = newGameLabel,
                             fontWeight = FontWeight.Bold,
                         )
                     },
@@ -865,6 +920,14 @@ private fun SetupScreen(
                 .padding(top = 8.dp)
                 .fillMaxWidth(0.82f),
         )
+        WifiEntryButtons(
+            canReturn = state.wifi.canReturn,
+            onCreate = viewModel::createWifiRoom,
+            onJoin = viewModel::openWifiJoin,
+            modifier = Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth(0.82f),
+        )
         if (state.persistence.hasSavedGame || state.persistence.loadIssue != null) {
             TextButton(onClick = viewModel::returnToSetup, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("前のゲームに戻る")
@@ -927,8 +990,12 @@ private fun SetupScreen(
     }
 }
 
+/**
+ * One seat's choices on the setup screen. A Wi-Fi room uses the same row (17.3) with its own [title],
+ * its own names for the two kinds ([kindLabel]; null for the host's seat, which has none) and [extra].
+ */
 @Composable
-private fun SetupPlayerRow(
+internal fun SetupPlayerRow(
     player: AndroidSetupPlayerUiState,
     setupPlayers: List<AndroidSetupPlayerUiState>,
     onMoleSelected: (Int, Int) -> Unit,
@@ -936,6 +1003,9 @@ private fun SetupPlayerRow(
     onStartSelected: (Int) -> Unit,
     onKindSelected: (Int, Boolean) -> Unit,
     onDifficultySelected: (Int, CpuDifficulty) -> Unit,
+    title: String = "P${player.seatIndex + 1}: ${player.name}",
+    kindLabel: ((Boolean) -> String)? = ::seatKindLabel,
+    extra: @Composable () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -952,7 +1022,7 @@ private fun SetupPlayerRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "P${player.seatIndex + 1}: ${player.name}",
+                text = title,
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
@@ -991,7 +1061,7 @@ private fun SetupPlayerRow(
             }
         }
 
-        Row(
+        if (kindLabel != null) Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -999,12 +1069,14 @@ private fun SetupPlayerRow(
                 SeatKindButton(
                     seatIndex = player.seatIndex,
                     isCpu = isCpu,
+                    label = kindLabel(isCpu),
                     selected = player.isCpu == isCpu,
                     onClick = soundEffectClick { onKindSelected(player.seatIndex, isCpu) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
+        extra()
 
         if (player.isCpu) {
             Text("CPUの強さ", color = Color(0xFF4B3826), fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -1105,12 +1177,12 @@ private fun CpuDifficultyButton(player: AndroidSetupPlayerUiState, difficulty: C
 private fun SeatKindButton(
     seatIndex: Int,
     isCpu: Boolean,
+    label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val selectedColors = setupSelectedChoiceColors()
-    val label = seatKindLabel(isCpu)
     OutlinedButton(
         onClick = onClick,
         modifier = modifier
@@ -1269,7 +1341,7 @@ private fun NestChoiceButton(
 }
 
 @Composable
-private fun PlayerCountButton(
+internal fun PlayerCountButton(
     count: Int,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1313,7 +1385,9 @@ private fun stableActionAreaHeight(availableWidth: Dp): Dp {
     val historyWidth = maxOf(48.dp, with(density) { historyLabel.size.width.toDp() } + 12.dp)
     val historyHeight = maxOf(48.dp, with(density) { historyLabel.size.height.toDp() } + 8.dp)
 
-    // Reserve full-width glyphs beyond the longest built-in guidance and event (20 / 57 chars).
+    // Reserve full-width glyphs beyond the longest built-in guidance and event (20 / 57 chars). A Wi-Fi match
+    // puts whose turn it is in front (17.5), up to 30 on one's own: one more line at large font sizes. It is not
+    // reserved, because the board would then be smaller than in any other match.
     // These are sizing samples, never displayed or used as limits on the real text.
     // Only viewport/font metrics affect this reserve; current messages and phases do not.
     val instruction = textMeasurer.measure(
@@ -1343,6 +1417,7 @@ private fun PlayScreen(
     audioSettings: AndroidAudioSettings,
     onAudioSettingsClick: () -> Unit,
     onRulesClick: () -> Unit,
+    onWifiLeave: () -> Unit,
 ) {
     val boardPiecesTransparent = state.boardPiecesTransparent
     val playbackGeneration = state.playbackGeneration
@@ -1366,9 +1441,12 @@ private fun PlayScreen(
         selectedIndex = selectedBoardActionIndex,
         phase = activePhase,
     )
-    // During practice playback the HUD menu stays readable; the board and controls are hidden as in a match.
+    // During practice and Wi-Fi playback the HUD menu stays readable; the board and controls are hidden as in a match.
+    // So they are behind the pause display of a Wi-Fi match (17.6).
+    val wifiPlay = state.wifi.play
     val playAreaSemantics = if (
-        state.tutorial != null &&
+        wifiPlay?.pauses.orEmpty().isNotEmpty() ||
+        (state.tutorial != null || wifiPlay != null) &&
         (state.captureAnimation != null || state.eatAnimation != null || state.turnConsumptionAnimation != null)
     ) {
         Modifier.clearAndSetSemantics {}
@@ -1401,6 +1479,7 @@ private fun PlayScreen(
             CompactPlayHud(
                 state = state,
                 onNewGame = viewModel::returnToSetup,
+                onWifiLeave = onWifiLeave,
                 onRestartPracticeChapter = viewModel::restartTutorialChapter,
                 onExitPractice = { viewModel.exitTutorial() },
                 audioSettings = audioSettings,
@@ -1446,6 +1525,8 @@ private fun PlayScreen(
             GameplayActionBar(
                 state = state,
                 viewModel = viewModel,
+                // 17.5: in a Wi-Fi match, going back to setup is closing the room, after the question for that.
+                onReturnToSetup = if (wifiPlay != null) onWifiLeave else viewModel::returnToSetup,
                 boardActions = boardActionsForBar,
                 selectedBoardActionIndex = selectedBoardActionIndex,
                 onBoardActionSelected = {
@@ -1467,6 +1548,7 @@ private fun PlayScreen(
 private fun CompactPlayHud(
     state: AndroidGameUiState,
     onNewGame: () -> Unit,
+    onWifiLeave: () -> Unit,
     onRestartPracticeChapter: () -> Unit,
     onExitPractice: () -> Unit,
     audioSettings: AndroidAudioSettings,
@@ -1477,6 +1559,7 @@ private fun CompactPlayHud(
     modifier: Modifier = Modifier,
 ) {
     val current = state.playState.currentPlayer
+    val wifiPlay = state.wifi.play
     var showNewGameConfirmation by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
@@ -1554,10 +1637,12 @@ private fun CompactPlayHud(
             settings = audioSettings,
             onRulesClick = onRulesClick,
             onAudioSettingsClick = onAudioSettingsClick,
-            onNewGameClick = { showNewGameConfirmation = true },
+            // 17.5: in a Wi-Fi match this item closes the room or leaves the match, after the question for that.
+            onNewGameClick = if (wifiPlay != null) onWifiLeave else ({ showNewGameConfirmation = true }),
             practice = state.tutorial,
             onRestartPracticeChapter = onRestartPracticeChapter,
             onExitPractice = onExitPractice,
+            newGameLabel = wifiPlay?.let { wifiLeaveLabel(it.host) } ?: "新規ゲーム",
         )
     }
     if (showNewGameConfirmation) {
@@ -1653,6 +1738,7 @@ private fun BoardViewport(
 private fun GameplayActionBar(
     state: AndroidGameUiState,
     viewModel: AndroidGameViewModel,
+    onReturnToSetup: () -> Unit,
     boardActions: List<MobilePrimaryBoardAction>,
     selectedBoardActionIndex: Int,
     onBoardActionSelected: (Int) -> Unit,
@@ -1697,7 +1783,7 @@ private fun GameplayActionBar(
                 when {
                     state.cpuFault != null -> CpuFaultControls(
                         onRetry = viewModel::retryCpuStep,
-                        onReturnToSetup = viewModel::returnToSetup,
+                        onReturnToSetup = onReturnToSetup,
                     )
                     explanation != null -> {
                         // Captured with the page on screen, so a late tap cannot confirm a newer attempt's page.
@@ -1710,7 +1796,8 @@ private fun GameplayActionBar(
                         )
                     }
                     // The CPU's candidates stay visible on the board, without any human control.
-                    state.cpuTurn -> Unit
+                    // So do those of a person at another device (17.4).
+                    state.cpuTurn || state.otherPersonTurn -> Unit
                     state.showDigControls -> CompactDigPlacementControls(
                         state = state,
                         onChoice = viewModel::selectDigChoice,
@@ -1759,7 +1846,7 @@ private fun GameplayActionBar(
             }
         }
         if (showLogHistory && state.logs.isNotEmpty()) {
-            PauseCpuWhileShown()
+            PauseCpuWhileShown(coversPlayback = true)
             LogHistoryPopup(
                 logs = state.logs,
                 width = historyPopupWidth,
@@ -2039,6 +2126,7 @@ private fun GameResultOverlay(
     result: AndroidGameResultUiState,
     onViewBoard: () -> Unit,
     onNewGame: () -> Unit,
+    newGameLabel: String,
 ) {
     AlertDialog(
         onDismissRequest = onViewBoard,
@@ -2083,7 +2171,7 @@ private fun GameResultOverlay(
                 ),
                 shape = RoundedCornerShape(8.dp),
             ) {
-                Text("もう一度", fontWeight = FontWeight.Black)
+                Text(newGameLabel, fontWeight = FontWeight.Black)
             }
         },
         dismissButton = {
@@ -2792,6 +2880,7 @@ private fun BoardView(
                     state.eatAnimation == null &&
                     state.turnConsumptionAnimation == null &&
                     !state.cpuTurn &&
+                    !state.otherPersonTurn &&
                     isBoardPrimaryActionCell(it, state.playState.actionAvailability.activePhase)
             }
             .forEach { cell ->
@@ -3176,6 +3265,13 @@ internal fun drawnDigTargetInstruction(
 }
 
 internal fun actionBarInstruction(state: AndroidGameUiState): String {
+    val play = state.wifi.play ?: return matchInstruction(state)
+    if (state.gameResult != null) return wifiResultInstruction(play.host)
+    return wifiTurnInstruction(state, play, matchInstruction(state))
+}
+
+/** What a match played on this device alone says. A Wi-Fi match adds whose turn it is (17.5). */
+private fun matchInstruction(state: AndroidGameUiState): String {
     if (state.gameResult != null) return gameResultActionInstruction()
     if (state.turnConsumptionAnimation != null) return "手番の消費体力を反映中"
     if (state.eatAnimation != null) return "タベる効果で体力を回復中"

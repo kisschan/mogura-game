@@ -53,7 +53,7 @@ class GameSaveCodecTest {
 
     @Test
     fun futureVersionIsDistinguishedFromCorruption() {
-        for (version in listOf(0, 4)) {
+        for (version in listOf(0, 5)) {
             val unknown = JSONObject(GameSaveCodec.encode(saved())).put("formatVersion", version).toString()
             try { GameSaveCodec.decode(unknown); fail("accepted unknown version") }
             catch (e: InvalidGameSaveException) { assertEquals(GameSaveLoadIssue.UNSUPPORTED, e.issue) }
@@ -71,6 +71,74 @@ class GameSaveCodecTest {
             assertEquals(3, root.getInt("formatVersion"))
             val array = root.getJSONArray("cpuPlayerIds")
             assertEquals(ids.sorted(), (0 until array.length()).map { array.getInt(it) })
+        }
+    }
+
+    private fun token(n: Int) = "%032x".format(n)
+
+    /** A four-player Wi-Fi match: player 0 at this device, 1 and 3 at other devices, 2 a CPU. */
+    private fun wifiSaved() = saved().copy(
+        cpuPlayerIds = setOf(2), cpuDifficulties = mapOf(2 to CpuDifficulty.HARD),
+        wifi = SavedWifiMatch(token(1), mapOf(3 to token(13), 1 to token(11))),
+    )
+
+    @Test
+    fun wifiMatchRoundTripsAsVersionFourAndOrdinaryMatchesStayVersionThree() {
+        val expected = wifiSaved()
+        val text = GameSaveCodec.encode(expected)
+        assertEquals(expected, GameSaveCodec.decode(text))
+        val root = JSONObject(text)
+        assertEquals(4, root.getInt("formatVersion"))
+        assertEquals(token(1), root.getString("matchId"))
+        val remote = root.getJSONArray("remotePlayers")
+        assertEquals(listOf(1, 3), (0 until remote.length()).map { remote.getJSONObject(it).getInt("playerId") })
+        val ordinary = JSONObject(GameSaveCodec.encode(expected.copy(wifi = null)))
+        assertEquals(3, ordinary.getInt("formatVersion"))
+        assertFalse(ordinary.has("matchId"))
+        assertFalse(ordinary.has("remotePlayers"))
+    }
+
+    @Test
+    fun earlierVersionsLoadAsOrdinaryMatchesWhateverElseTheyHold() {
+        val v3 = JSONObject(GameSaveCodec.encode(wifiSaved())).put("formatVersion", 3).toString()
+        assertEquals(wifiSaved().copy(wifi = null), GameSaveCodec.decode(v3))
+    }
+
+    @Test
+    fun versionFourRejectsARoomThatCannotBeReopened() {
+        fun remote(vararg players: Pair<Any, Any>) = JSONArray().apply {
+            players.forEach { (id, secret) -> put(JSONObject().put("playerId", id).put("secret", secret)) }
+        }
+        val invalid = listOf<JSONObject.() -> Unit>(
+            { remove("matchId") },
+            { put("matchId", JSONObject.NULL) },
+            { put("matchId", 1) },
+            { put("matchId", "") },
+            // The match ID is never one of the secrets.
+            { put("matchId", token(11)) },
+            { remove("remotePlayers") },
+            { put("remotePlayers", JSONObject.NULL) },
+            // No other device.
+            { put("remotePlayers", remote()) },
+            // Nobody at this device, then two people at it.
+            { put("remotePlayers", remote(1 to token(11), 3 to token(13), 0 to token(10))) },
+            { put("remotePlayers", remote(1 to token(11))) },
+            // A CPU's player, and a player who is not in the game. Nothing else is wrong with these.
+            { put("remotePlayers", remote(1 to token(11), 3 to token(13), 2 to token(12))) },
+            { put("remotePlayers", remote(1 to token(11), 3 to token(13), 9 to token(19))) },
+            // A shared secret, a repeated player, and secrets that are missing or not secrets.
+            { put("remotePlayers", remote(1 to token(11), 3 to token(11))) },
+            { put("remotePlayers", remote(1 to token(11), 3 to token(13), 3 to token(14))) },
+            { put("remotePlayers", remote(1 to token(11), 3 to JSONObject.NULL)) },
+            { put("remotePlayers", remote(1 to token(11), 3 to "")) },
+            { put("remotePlayers", remote(1 to token(11), 3 to 13)) },
+            { put("remotePlayers", remote(1 to token(11), "3" to token(13))) },
+            { put("remotePlayers", remote(1 to token(11)).put(JSONObject().put("playerId", 3))) },
+        )
+        for ((index, change) in invalid.withIndex()) {
+            val text = JSONObject(GameSaveCodec.encode(wifiSaved())).apply(change).toString()
+            try { GameSaveCodec.decode(text); fail("accepted invalid Wi-Fi save #$index") }
+            catch (e: InvalidGameSaveException) { assertEquals(GameSaveLoadIssue.CORRUPT, e.issue) }
         }
     }
 

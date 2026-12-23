@@ -8,6 +8,7 @@ import com.moguru.game.model.Position
 import com.moguru.game.cpu.CpuDifficulty
 import com.moguru.game.persistence.GameSnapshot
 import com.moguru.game.presenter.MoguraGameController
+import com.moguru.game.wifi.WifiRoom
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -22,12 +23,38 @@ data class SavedGame(
     /** CPU operators by player ID. Saves from before CPU play have none. */
     val cpuPlayerIds: Set<Int> = emptySet(),
     val cpuDifficulties: Map<Int, CpuDifficulty> = cpuPlayerIds.associateWith { CpuDifficulty.NORMAL },
+    /** Set only for a Wi-Fi match this device hosts. Such a save is written as format v4. */
+    val wifi: SavedWifiMatch? = null,
 )
 
-/** Every CPU operator must take part in the saved game; anything else is a damaged save. */
-internal fun SavedGame.requireCpuParticipants() {
+/** What only a Wi-Fi match saves (requirements 17.7). */
+data class SavedWifiMatch(
+    /** Tells the match apart from others, also after it is reopened. */
+    val matchId: String,
+    /** Players operated from other devices, with the secret each device returns to its seat with. */
+    val remoteSecrets: Map<Int, String>,
+)
+
+/**
+ * Every CPU operator must take part in the saved game, and a Wi-Fi match must describe a room that
+ * can be reopened; anything else is a damaged save.
+ */
+internal fun SavedGame.requireOperators() {
     require(game.engine.players.map { it.id }.containsAll(cpuPlayerIds))
     require(cpuDifficulties.keys == cpuPlayerIds)
+    wifiRoom()
+}
+
+/**
+ * The room of a saved Wi-Fi match, with every participant still to come back; null for any other save.
+ * Fails unless exactly one player is this device's, at least one is another device's, none of those is a
+ * CPU or missing from the game, and every one of them has a secret of its own (17.7).
+ */
+internal fun SavedGame.wifiRoom(): WifiRoom? = wifi?.let {
+    WifiRoom.restored(
+        it.matchId, game.engine.players.map { player -> player.id to player.nestPosition },
+        cpuDifficulties, it.remoteSecrets,
+    )
 }
 
 interface GameSaveRepository {
@@ -65,6 +92,8 @@ data class GamePersistenceUiState(
     val finished: Boolean = false,
     val playerCount: Int = 0,
     val currentPlayerName: String = "",
+    /** The save is a Wi-Fi match, which goes on only with its room open again (requirements 17.7). */
+    val wifi: Boolean = false,
 )
 
 internal class AndroidGameSaveIo : GameSaveIo {
@@ -99,7 +128,7 @@ internal class AtomicGameSaveRepository(file: File) : GameSaveRepository {
 
     override fun save(game: SavedGame): Unit = synchronized(lock) {
         MoguraGameController.fromSnapshot(game.game)
-        game.requireCpuParticipants()
+        game.requireOperators()
         val bytes = GameSaveCodec.encode(game).toByteArray(Charsets.UTF_8)
         val stream = atomic.startWrite()
         try {

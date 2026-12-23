@@ -60,7 +60,8 @@ internal const val DICE_ROULETTE_OVERLAY_CONSUMES_BACK_LAYER_INPUT = true
  * [cpuControlled] の間は操作ボタンを出さない。回転開始（[cpuSpinning]）・出目確定・
  * ダイス不要の解決は呼び出し側が進め、ここは表示と着地後の [onFinished] だけを担当する。
  *
- * [modifier] は覆う範囲を決める。練習ではHUDのメニューに届くよう、HUDの下だけを覆う。
+ * [modifier] は覆う範囲を決める。練習とWi-Fi対戦ではHUDのメニューに届くよう、HUDの下だけを覆う。
+ * [cpuStatusLabel] は [cpuControlled] の間にボタンの代わりに出す文言。
  */
 @Composable
 fun DiceRouletteOverlay(
@@ -72,6 +73,7 @@ fun DiceRouletteOverlay(
     cpuControlled: Boolean = false,
     cpuSpinning: Boolean = false,
     modifier: Modifier = Modifier,
+    cpuStatusLabel: String = rouletteCpuStatusLabel(),
 ) {
     var face by remember { mutableIntStateOf(1) }
     var landed by remember { mutableStateOf(false) }
@@ -110,11 +112,12 @@ fun DiceRouletteOverlay(
         )
     }
 
+    val autoStatus = cpuStatusLabel.takeIf { cpuControlled }
     DiceRouletteModalLayer(modifier) {
         if (!spinning && targetFace == null) {
-            FoodRevealContent(foodType, escapeRolls, cpuControlled, onPrimaryAction = ::handlePrimaryAction)
+            FoodRevealContent(foodType, escapeRolls, autoStatus, onPrimaryAction = ::handlePrimaryAction)
         } else {
-            DiceSpinContent(foodType, escapeRolls, face, landed, targetFace, motionEnabled, cpuControlled,
+            DiceSpinContent(foodType, escapeRolls, face, landed, targetFace, motionEnabled, autoStatus,
                 onPrimaryAction = ::handlePrimaryAction)
         }
     }
@@ -156,6 +159,7 @@ internal suspend fun playDiceRoulettePresentation(
 @Composable
 internal fun DiceRouletteModalLayer(
     modifier: Modifier = Modifier,
+    scrim: Color = Color(0xB3000000),
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -166,7 +170,7 @@ internal fun DiceRouletteModalLayer(
             modifier = Modifier
                 .matchParentSize()
                 .consumeBackLayerInput()
-                .background(Color(0xB3000000)),
+                .background(scrim),
         )
         content()
     }
@@ -191,7 +195,7 @@ private fun Modifier.consumeBackLayerInput(): Modifier =
 private fun FoodRevealContent(
     foodType: FoodType,
     escapeRolls: List<Int>,
-    cpuControlled: Boolean,
+    autoStatus: String?,
     onPrimaryAction: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -221,8 +225,8 @@ private fun FoodRevealContent(
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
         )
-        if (cpuControlled) {
-            CpuRouletteStatus()
+        if (autoStatus != null) {
+            CpuRouletteStatus(autoStatus)
         } else {
             DicePrimaryButton(
                 text = roulettePrimaryActionLabel(escapeRolls),
@@ -242,7 +246,7 @@ private fun DiceSpinContent(
     landed: Boolean,
     targetFace: Int?,
     motionEnabled: Boolean,
-    cpuControlled: Boolean,
+    autoStatus: String?,
     onPrimaryAction: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -274,8 +278,8 @@ private fun DiceSpinContent(
             fontSize = 22.sp,
             fontWeight = FontWeight.Black,
         )
-        if (cpuControlled) {
-            CpuRouletteStatus()
+        if (autoStatus != null) {
+            CpuRouletteStatus(autoStatus)
         } else {
             DicePrimaryButton(
                 text = if (targetFace == null) rouletteStopActionLabel() else "結果確認中",
@@ -292,11 +296,11 @@ internal const val DICE_ROULETTE_CPU_STATUS_TEST_TAG = "dice-roulette-cpu-status
 
 internal fun rouletteCpuStatusLabel(): String = "CPUが自動で進めます"
 
-/** Takes the place of the button, so a CPU capture offers nothing to tap. */
+/** Takes the place of the button, so a capture made by a CPU or at another device offers nothing to tap. */
 @Composable
-private fun CpuRouletteStatus() {
+private fun CpuRouletteStatus(label: String) {
     Text(
-        text = rouletteCpuStatusLabel(),
+        text = label,
         modifier = Modifier
             .padding(top = 20.dp)
             .testTag(DICE_ROULETTE_CPU_STATUS_TEST_TAG),

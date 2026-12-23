@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
                     saveIo = GameSaveDependencies.ioFactory(),
                     cpuScheduler = MainHandlerCpuStepScheduler(),
                     tutorialProgressRepository = TutorialProgressDependencies.repositoryFactory(applicationContext),
+                    // Neither does anything before Wi-Fi play is chosen (requirements 17.1).
+                    wifiNetwork = AndroidWifiNetwork(applicationContext),
+                    wifiReturnRepository = defaultWifiReturnRepository(applicationContext),
                 ) as T
             }
         })[AndroidGameViewModel::class.java]

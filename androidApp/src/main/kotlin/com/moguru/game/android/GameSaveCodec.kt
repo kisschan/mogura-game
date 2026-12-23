@@ -8,15 +8,21 @@ import com.moguru.game.presenter.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** v3 stores CPU difficulty; v1 is all-human and v2 CPUs use NORMAL. */
+/**
+ * v4 is a Wi-Fi match and adds its room to v3; an ordinary match stays v3, which stores CPU difficulty.
+ * v1 is all-human and v2 CPUs use NORMAL.
+ */
 internal object GameSaveCodec {
     private const val VERSION = 3
+    private const val WIFI_VERSION = 4
     private const val VERSION_BEFORE_CPU_PLAYERS = 1
 
     fun encode(save: SavedGame): String {
-        save.requireCpuParticipants()
+        save.requireOperators()
+        val wifi = save.wifi
         return obj(
-            "formatVersion" to VERSION, "revision" to save.revision, "savedAtMillis" to save.savedAtMillis,
+            "formatVersion" to if (wifi == null) VERSION else WIFI_VERSION,
+            "revision" to save.revision, "savedAtMillis" to save.savedAtMillis,
             "selectedMovePosition" to save.selectedMovePosition?.let(::position),
             "boardPiecesTransparent" to save.boardPiecesTransparent, "lastMessage" to save.lastMessage,
             "cpuPlayerIds" to JSONArray(save.cpuPlayerIds.sorted()),
@@ -24,14 +30,21 @@ internal object GameSaveCodec {
                 obj("playerId" to it.key, "difficulty" to it.value.name)
             },
             "game" to game(save.game),
-        ).toString()
+        ).apply {
+            if (wifi != null) {
+                put("matchId", wifi.matchId)
+                put("remotePlayers", array(wifi.remoteSecrets.toSortedMap().entries) {
+                    obj("playerId" to it.key, "secret" to it.value)
+                })
+            }
+        }.toString()
     }
 
     fun decode(text: String): SavedGame {
         try {
             val root = JSONObject(text)
             val version = root.int("formatVersion")
-            if (version !in VERSION_BEFORE_CPU_PLAYERS..VERSION) {
+            if (version !in VERSION_BEFORE_CPU_PLAYERS..WIFI_VERSION) {
                 throw InvalidGameSaveException(GameSaveLoadIssue.UNSUPPORTED)
             }
             val snapshot = readGame(root.getJSONObject("game"))
@@ -50,11 +63,17 @@ internal object GameSaveCodec {
                 root.objects("cpuDifficulties") { it.int("playerId") to it.enum<CpuDifficulty>("difficulty") }
                     .uniqueMap().also { require(it.keys == cpuPlayerIds) }
             }
+            // v1 to v3 are ordinary matches whatever else the file holds.
+            val wifi = if (version < WIFI_VERSION) null else SavedWifiMatch(
+                root.string("matchId"),
+                root.objects("remotePlayers") { it.int("playerId") to it.string("secret") }.uniqueMap(),
+            )
             return SavedGame(
                 snapshot, root.long("revision").also { require(it in 0 until Long.MAX_VALUE) },
                 root.long("savedAtMillis").also { require(it >= 0) }, selectedMove,
                 root.bool("boardPiecesTransparent"), root.optionalString("lastMessage"), cpuPlayerIds, difficulties,
-            )
+                wifi,
+            ).also { it.wifiRoom() }
         } catch (e: InvalidGameSaveException) {
             throw e
         } catch (e: Exception) {

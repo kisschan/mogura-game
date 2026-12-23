@@ -63,7 +63,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun activeGameplayShowsHudBoardAndActionBarInCompactViewport() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         composeRule.onNodeWithTag("top-hud").assertIsDisplayed()
         composeRule.onNodeWithTag("game-board").assertIsDisplayed()
@@ -72,7 +72,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun activeGameplayKeepsScoreAndDirectHudControlsVisible() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(HUD_SCORE_TEST_TAG)
             .assertIsDisplayed()
@@ -98,7 +98,7 @@ class MobileGameplayComposeTest {
         composeRule.onNodeWithText("3人").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.Selected, true),
         )
-        composeRule.onNodeWithText("ゲームスタート").assertIsDisplayed()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -115,7 +115,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun audioSettingsOpenFromActiveGameplayHud() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(GAME_MENU_BUTTON_TEST_TAG).performClick()
         composeRule.onNodeWithTag(GAME_MENU_AUDIO_ITEM_TEST_TAG).performClick()
@@ -127,7 +127,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun beginnerRulesOpenFromGameplayMenuAndPreserveGameplayUiState() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
         composeRule.onNodeWithTag("game-board").assertIsDisplayed()
         composeRule.onNodeWithTag(BOARD_PIECE_VISIBILITY_TOGGLE_TEST_TAG).performClick()
         composeRule.onNodeWithTag(BOARD_PIECE_VISIBILITY_TOGGLE_TEST_TAG).assert(
@@ -152,7 +152,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun newGameRemainsAvailableFromGameplayMenuWithConfirmation() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         composeRule.onNodeWithTag(GAME_MENU_BUTTON_TEST_TAG).performClick()
         composeRule.onNodeWithTag(GAME_MENU_NEW_GAME_ITEM_TEST_TAG).performClick()
@@ -164,7 +164,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun boardPieceVisibilityToggleSwitchesBetweenNormalAndTransparentBoardModes() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         composeRule.onNodeWithContentDescription("駒とエサ表示の切り替え").assertIsDisplayed()
         composeRule.onNodeWithText("透過").assertIsDisplayed()
@@ -183,7 +183,7 @@ class MobileGameplayComposeTest {
 
     @Test
     fun boardDoesNotRenderVisiblePlayerNamesInActiveGameplay() {
-        composeRule.onNodeWithText("ゲームスタート").performClick()
+        composeRule.onNodeWithText("ゲームスタート").performScrollTo().performClick()
 
         listOf("モグオ", "モグタ", "モグミ", "モグカ").forEach { name ->
             composeRule.onAllNodesWithText(name, useUnmergedTree = true).assertCountEquals(0)

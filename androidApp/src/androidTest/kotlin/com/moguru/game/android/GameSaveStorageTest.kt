@@ -13,7 +13,7 @@ import org.junit.Test
 class GameSaveStorageTest {
     @Test
     fun interruptedReplacementLeavesPreviousCompleteSaveReadable() {
-        val directory = File(InstrumentationRegistry.getInstrumentation().context.cacheDir, "resume-test-" + UUID.randomUUID())
+        val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "resume-test-" + UUID.randomUUID())
         check(directory.mkdirs())
         try {
             val file = File(directory, "current.json")

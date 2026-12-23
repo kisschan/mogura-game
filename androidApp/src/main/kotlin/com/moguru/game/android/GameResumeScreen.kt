@@ -30,6 +30,9 @@ internal fun GameResumeScreen(
     tutorialResume: AndroidTutorialLessonUiState? = null,
     onPractice: () -> Unit = {},
     onResumePractice: () -> Unit = {},
+    wifiCanReturn: Boolean = false,
+    onWifiCreate: () -> Unit = {},
+    onWifiJoin: (returning: Boolean) -> Unit = {},
 ) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -49,9 +52,7 @@ internal fun GameResumeScreen(
                 Text("再試行")
             }
         } else {
-            Text(if (state.finished) "前回のゲームが終了しました" else
-                state.playerCount.toString() + "人プレイ・" + state.currentPlayerName + " の番",
-                fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(savedGameStatusText(state), fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             Button(onClick = onResume, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("resume-game")) {
                 Text(if (state.finished) "前回の結果を見る" else "続きから", fontSize = 18.sp)
@@ -71,9 +72,24 @@ internal fun GameResumeScreen(
             onResume = onResumePractice,
             modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
         )
+        // A room this device opens replaces this save only once its match starts, after the usual question (17.7).
+        WifiEntryButtons(
+            canReturn = wifiCanReturn,
+            onCreate = onWifiCreate,
+            onJoin = onWifiJoin,
+            modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+        )
         Text("ゲームは自動で保存されます", color = Color(0xFF6F5943), modifier = Modifier.padding(top = 12.dp))
     }
 }
+
+/** What the resume screen says about the saved game. A Wi-Fi match is named as one (17.7). */
+internal fun savedGameStatusText(state: GamePersistenceUiState): String =
+    (if (state.wifi) "Wi-Fi対戦・" else "") + if (state.finished) {
+        "前回のゲームが終了しました"
+    } else {
+        state.playerCount.toString() + "人プレイ・" + state.currentPlayerName + " の番"
+    }
 
 @Composable
 internal fun GameSaveDialogs(state: GamePersistenceUiState, viewModel: AndroidGameViewModel) {

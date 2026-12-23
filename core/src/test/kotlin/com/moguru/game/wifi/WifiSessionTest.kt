@@ -621,13 +621,13 @@ class WifiSessionTest {
         // Not this seat's turn.
         assertFalse(waiter.client.canOperate)
         assertFalse(waiter.client.operate(tap))
-        send(waiter, 50, number, tap)
+        assertFalse(send(waiter, 50, number, tap), "nothing waits for the host's owner")
         assertEquals(Reply(50, WifiOutcome.REJECTED, null), waiter.received.last(), "answered at once, however busy the host is")
 
         // Based on an older result, and on one that does not exist yet.
-        send(mover, 51, number - 1, tap)
+        assertFalse(send(mover, 51, number - 1, tap))
         assertEquals(Reply(51, WifiOutcome.REJECTED, null), mover.received.last())
-        send(mover, 52, number + 1, tap)
+        assertFalse(send(mover, 52, number + 1, tap))
         assertEquals(Reply(52, WifiOutcome.REJECTED, null), mover.received.last())
         assertNull(net.host.takeOperation())
 
@@ -734,6 +734,29 @@ class WifiSessionTest {
         again.show()
         assertEquals(table.controller.exportSnapshot(), again.shown.single().second)
         assertEquals(emptyList<Reply>(), again.all<Reply>())
+        assertNull(net.host.takeOperation())
+    }
+
+    @Test
+    fun `the host says when an operation waits to be taken, and only then`() {
+        val (net, table, devices) = startedGame(2, seed = 3)
+        val connection = devices[0].connection
+        table.play { table.controller.currentPlayer!!.id == devices[0].client.playerId }
+        val operation = table.nextOperations().first()
+        fun send(id: Int) = net.host.onMessage(connection, WifiClientMessage.Operation(id, net.host.number, operation))
+
+        assertTrue(send(1))
+        // Another one before the answer is a duplicate, while the first one waits and while it is applied.
+        assertFalse(send(2))
+        assertEquals(operation, net.host.takeOperation())
+        assertFalse(send(3))
+        net.host.reject(null)
+        assertTrue(send(4))
+        // Whatever else a device sends is dealt with at once.
+        assertFalse(net.host.onMessage(connection, WifiClientMessage.Ping))
+        assertFalse(net.host.onMessage(connection, WifiClientMessage.Leave))
+        net.silent(7)
+        assertFalse(net.host.onMessage(7, WifiClientMessage.Join(WIFI_PROTOCOL_VERSION, devices[0].client.returnInfo!!.secret)))
         assertNull(net.host.takeOperation())
     }
 
@@ -957,7 +980,7 @@ class WifiSessionTest {
 
         // An operation from a connection that never got a seat. The transport reports unreadable data the same way.
         val stranger = net.silent(5)
-        net.host.onMessage(5, WifiClientMessage.Operation(1, 0, WifiOperation.Eat))
+        assertFalse(net.host.onMessage(5, WifiClientMessage.Operation(1, 0, WifiOperation.Eat)))
         assertEquals(listOf(Hello(WIFI_PROTOCOL_VERSION, MATCH), Bye(WifiEndReason.INVALID)), stranger.received)
         assertFalse(stranger.open)
 
@@ -983,7 +1006,7 @@ class WifiSessionTest {
         net.host.onInvalid(1)
         assertFalse(first.open)
         net.host.onMessage(1, WifiClientMessage.Join(WIFI_PROTOCOL_VERSION, secretOf(first)))
-        net.host.onMessage(1, WifiClientMessage.Operation(1, 0, WifiOperation.Skip))
+        assertFalse(net.host.onMessage(1, WifiClientMessage.Operation(1, 0, WifiOperation.Skip)))
         net.host.onInvalid(1)
 
         assertFalse(net.host.room.seats[1].connected, "the closed connection does not get the seat back")

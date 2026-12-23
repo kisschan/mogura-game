@@ -316,6 +316,14 @@ class WifiRoomTest {
             restored(cpu = mapOf(1 to CpuDifficulty.NORMAL, 2 to CpuDifficulty.NORMAL))
         }
         assertThrows(IllegalArgumentException::class.java) { restored(cpu = mapOf(3 to CpuDifficulty.NORMAL)) }
+        // The same faults with exactly one player of this device, so nothing else is wrong.
+        assertThrows(IllegalArgumentException::class.java) {
+            restored(cpu = mapOf(1 to CpuDifficulty.NORMAL, 2 to CpuDifficulty.NORMAL), remote = emptyMap())
+        }
+        assertThrows(IllegalArgumentException::class.java) { restored(remote = mapOf(1 to a, 3 to b)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            restored(cpu = mapOf(2 to CpuDifficulty.NORMAL, 3 to CpuDifficulty.NORMAL))
+        }
         // Two players of this device, then none.
         assertThrows(IllegalArgumentException::class.java) { restored(cpu = emptyMap()) }
         assertThrows(IllegalArgumentException::class.java) {
