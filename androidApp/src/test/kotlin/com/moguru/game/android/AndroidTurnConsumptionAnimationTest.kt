@@ -3,7 +3,9 @@ package com.moguru.game.android
 import com.moguru.game.engine.TurnPhase
 import com.moguru.game.model.FoodCard
 import com.moguru.game.model.FoodType
+import com.moguru.game.model.HoleTile
 import com.moguru.game.model.Position
+import com.moguru.game.model.TileShape
 import com.moguru.game.presenter.MoguraGameController
 import com.moguru.game.util.FixedDiceRoller
 import com.moguru.game.util.FixedShuffler
@@ -66,6 +68,27 @@ class AndroidTurnConsumptionAnimationTest {
         val logsAfterCompletion = controller.logs
         viewModel.finishTurnConsumptionAnimation(event.id)
         assertEquals(logsAfterCompletion, controller.logs)
+    }
+
+    @Test
+    fun `ending the turn keeps the chosen destination marked until the consumption playback ends`() {
+        val (controller, viewModel) = fixture()
+        val engine = controller.engine!!
+        engine.boardState.placeTile(Position(1, 1), HoleTile(TileShape.CROSS, isFaceDown = false))
+        engine.boardState.placeTile(Position(2, 1), HoleTile(TileShape.CROSS, isFaceDown = false))
+        controller.currentPlayer!!.moveTo(Position(1, 1))
+        engine.advancePhase()
+        viewModel.setBoardPiecesTransparent(true)
+        val chosen = controller.moveTargets().sortedWith(compareBy<Position> { it.row }.thenBy { it.col }).last()
+        viewModel.selectMoveTarget(chosen)
+        assertEquals(chosen, viewModel.uiState.value.selectedMovePosition)
+
+        viewModel.finishTurn()
+
+        val event = requireNotNull(viewModel.uiState.value.turnConsumptionAnimation)
+        assertEquals(chosen, viewModel.uiState.value.selectedMovePosition)
+        viewModel.finishTurnConsumptionAnimation(event.id)
+        assertNull(viewModel.uiState.value.selectedMovePosition)
     }
 
     @Test

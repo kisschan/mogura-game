@@ -47,4 +47,11 @@ class AndroidAppGradleConfigTest {
             "androidApp namespace must stay com.moguru.game.android to match the Kotlin source package.",
         )
     }
+
+    @Test
+    fun `launching the app again reuses the open screen instead of a second one that could save an older match`() {
+        val manifest = Files.readString(Path.of("..").resolve("androidApp/src/main/AndroidManifest.xml"))
+
+        assertTrue(manifest.contains("""android:launchMode="singleTop""""))
+    }
 }

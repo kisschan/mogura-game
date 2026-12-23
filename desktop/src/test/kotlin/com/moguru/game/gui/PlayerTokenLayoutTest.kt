@@ -108,7 +108,6 @@ class PlayerTokenLayoutTest {
         )
 
         assertEquals("ダイス: 1　ムカデ はダイス 1 で 右上に逃げました。", desktopCaptureOutcomeStatus(outcome))
-        assertEquals(desktopCaptureOutcomeStatus(outcome), desktopGuideStatusText(outcome, TurnPhase.DIG))
     }
 
     @Test

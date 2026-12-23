@@ -1,15 +1,19 @@
-# Docker Official Image: Node.js 24 LTS, checked 2026-11-07.
-FROM node:24.22.2-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+# Docker Official Image: Node.js 24 LTS, checked 2026-12-22.
+FROM node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
 
 ARG TZ=Asia/Tokyo
 ENV TZ="$TZ"
 
 ARG CLAUDE_CODE_VERSION=2.1.319
 ARG CODEX_CLI_VERSION=0.167.0
+# GitHub CLI 公式リリース（Debianの2.23.0は既知の脆弱性があるため使わない。2026-12-22確認）
+ARG GH_VERSION=2.108.0
+ARG GH_SHA256_AMD64=76a64c047e63e296c7dc193ec56918dd852b6da8f1dbeeab5e60eb1faed01b7f
+ARG GH_SHA256_ARM64=dc79baf37de1cd59e48ea51176ab2e2f86822da14fc1f7aec7a9c5f6792843ac
 
 # 基本ツール + ファイアウォール用パッケージ
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    less git procps sudo fzf zsh man-db unzip gnupg2 gh \
+    less git procps sudo fzf zsh man-db unzip gnupg2 \
     iptables ipset iproute2 dnsutils aggregate jq \
     bubblewrap socat \
     openjdk-17-jdk \
@@ -22,6 +26,18 @@ RUN if find /usr/local/share/ca-certificates/devcontainer -type f -name '*.crt' 
         update-ca-certificates; \
     fi
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+
+# 追加証明書の登録後に取得し、固定したSHA-256と一致したものだけを入れる
+RUN arch="$(dpkg --print-architecture)" \
+    && case "$arch" in \
+        amd64) gh_sha256="$GH_SHA256_AMD64" ;; \
+        arm64) gh_sha256="$GH_SHA256_ARM64" ;; \
+        *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb" \
+    && echo "${gh_sha256}  /tmp/gh.deb" | sha256sum -c - \
+    && apt-get update && apt-get install -y --no-install-recommends /tmp/gh.deb \
+    && rm /tmp/gh.deb && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 ARG USERNAME=node
 

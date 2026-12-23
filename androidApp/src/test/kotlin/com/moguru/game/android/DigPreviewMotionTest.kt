@@ -7,6 +7,7 @@ import com.moguru.game.presenter.MoguraGameController
 import com.moguru.game.util.FixedDiceRoller
 import com.moguru.game.util.FixedShuffler
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DigPreviewMotionTest {
@@ -30,7 +31,9 @@ class DigPreviewMotionTest {
         listOf(Rotation.DEG_90, Rotation.DEG_180, Rotation.DEG_270, Rotation.DEG_0).forEach { rotation ->
             vm.selectRotation(rotation)
             val state = vm.uiState.value
-            assertEquals(rotation, digPreviewRotationFor(state, state.boardState.cells.single { it.position == position }))
+            val cell = state.boardState.cells.single { it.position == position }
+            assertEquals(rotation, digPreviewRotationFor(state, cell))
+            assertTrue(cellDescription(state, cell).contains(" ${rotation.steps * 90}度"), cellDescription(state, cell))
         }
     }
 

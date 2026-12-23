@@ -36,6 +36,8 @@ internal fun desktopGameStatusText(controller: MoguraGameController): String {
         "掘れる穴タイルがありません。移動へ進んでください。"
     } else if (actions.canRob) {
         "強奪するエサを選んでください。"
+    } else if (actions.canEat) {
+        "巣のエサを食べるか、ターン終了を選んでください。"
     } else if (controller.pendingDigPlacement != null) {
         val pending = controller.pendingDigPlacement!!
         val selected = controller.pendingDigTileChoice?.label() ?: DigTileChoice.REVEALED.label()

@@ -1,7 +1,6 @@
 package com.moguru.game.gui
 
 import javazoom.jl.player.Player
-import java.io.File
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -52,7 +51,7 @@ internal class SwitchingBackgroundMusicPlayer(
  * Desktop playback adapter for the Swing app. An Android UI should provide its
  * own BackgroundMusicPlayer implementation backed by android.media.MediaPlayer.
  */
-private class JLayerBackgroundMusicPlayer(
+internal class JLayerBackgroundMusicPlayer(
     private val path: String,
     private val classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
 ) : BackgroundMusicPlayer {
@@ -117,13 +116,7 @@ private class JLayerBackgroundMusicPlayer(
         }
     }
 
-    private fun openStream(): InputStream? {
-        val file = File(path)
-        if (file.exists()) return file.inputStream()
-
-        val resourcePath = path.removePrefix("assets/").replace('\\', '/')
-        return classLoader.getResourceAsStream(resourcePath)
-    }
+    internal fun openStream(): InputStream? = openBundledAsset(path, classLoader)
 
     override fun close() {
         synchronized(playbackLock) {
