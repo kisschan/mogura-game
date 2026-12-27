@@ -32,7 +32,7 @@ import java.awt.event.MouseEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
-import java.io.File
+import java.io.InputStream
 import javax.imageio.ImageIO
 import javax.swing.BorderFactory
 import javax.swing.Box
@@ -131,9 +131,6 @@ class MoguraGameFrame(
             showStatus(message)
         },
     )
-    private val refreshTimer = Timer(150) {
-        if (!boardPanel.isTurnConsumptionAnimating) refresh()
-    }
     private val digTileChoiceButtons = DigTileChoice.entries.associateWith { choice ->
         JToggleButton(choice.label())
     }
@@ -155,7 +152,6 @@ class MoguraGameFrame(
                 }
 
                 override fun windowClosing(event: WindowEvent) {
-                    refreshTimer.stop()
                     boardPanel.cancelAnimations()
                     eatRecoverySound.close()
                     backgroundMusic.close()
@@ -191,12 +187,10 @@ class MoguraGameFrame(
         pack()
         setLocationRelativeTo(null)
 
-        refreshTimer.start()
-
+        refresh()
     }
 
     override fun dispose() {
-        refreshTimer.stop()
         boardPanel.cancelAnimations()
         eatRecoverySound.close()
         backgroundMusic.close()
@@ -279,8 +273,8 @@ class MoguraGameFrame(
 
     private fun createStatusPanel(): JPanel {
         val statusPanel = JPanel(BorderLayout(4, 4))
-        statusPanel.preferredSize = Dimension(0, 62)
-        statusPanel.maximumSize = Dimension(Short.MAX_VALUE.toInt(), 62)
+        statusPanel.preferredSize = Dimension(0, 72)
+        statusPanel.maximumSize = Dimension(Short.MAX_VALUE.toInt(), 72)
         statusPanel.background = Color(0xFFF8E8)
         statusPanel.border = panelBorder()
         statusPanel.add(sectionLabel("操作ヒント"), BorderLayout.NORTH)
@@ -618,7 +612,7 @@ class MoguraGameFrame(
             val candidate = candidatesByChoice[choice]
             val selected = candidate?.selected == true
             button.text = "<html><center>${candidate?.label ?: choice.label()}<br>${candidate?.shape?.displayName() ?: "-"}</center></html>"
-            button.icon = tileIcon(candidate?.shape, 36)
+            button.icon = tileIcon(candidate?.shape, 26)
             button.isEnabled = candidate?.enabled == true
             button.isSelected = selected
             button.border = BorderFactory.createLineBorder(
@@ -649,28 +643,23 @@ class MoguraGameFrame(
     }
 
     private fun showStatus(message: String) {
-        statusLabel.text = "<html><body style='width:300px'>${escapeHtml(message)}</body></html>"
+        statusLabel.text = desktopStatusHtml(message)
     }
 
     private fun showCurrentPhaseHelp() {
-        showStatus(desktopGuideStatusText(controller.playScreenUiState().captureOutcome, controller.engine?.currentPhase))
+        showStatus(desktopGameStatusText(controller))
     }
+}
 
-    private fun escapeHtml(text: String): String =
-        text
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-
+internal fun desktopStatusHtml(message: String): String {
+    val escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return "<html><body>$escaped</body></html>"
 }
 
 internal fun desktopCaptureOutcomeStatus(outcome: CaptureOutcomeDisplay): String {
     val prefix = outcome.diceRoll?.let { "ダイス: $it" } ?: "逃走なし"
     return "$prefix　${outcome.message}"
 }
-
-internal fun desktopGuideStatusText(outcome: CaptureOutcomeDisplay?, phase: TurnPhase?): String =
-    outcome?.let(::desktopCaptureOutcomeStatus) ?: desktopPhaseHelp(phase)
 
 internal fun canConfirmDesktopDig(hasPendingDig: Boolean, phase: TurnPhase?): Boolean =
     hasPendingDig && phase == TurnPhase.DIG
@@ -937,7 +926,8 @@ class BoardPanel(
     private val nanoTime: () -> Long = System::nanoTime,
     private val eatRecoverySound: EatRecoverySoundPlayer = NoOpEatRecoverySoundPlayer,
 ) : JPanel() {
-    private var hoveredFoodPosition: Position? = null
+    /** Cell and stack index of the card under the pointer. */
+    private var hoveredFood: Pair<Position, Int>? = null
     private var preparedCaptureBoard: CaptureBoardSnapshot? = null
     private var preparedTurnConsumptionBoard: TurnConsumptionBoardSnapshot? = null
     private var captureAnimation: DesktopCaptureAnimation? = null
@@ -1007,7 +997,7 @@ class BoardPanel(
             onFinished = onFinished,
         )
         preparedTurnConsumptionBoard = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         captureTimer.start()
         repaint()
         return true
@@ -1027,7 +1017,7 @@ class BoardPanel(
         lastEatAnimationEventId = event.id
         preparedCaptureBoard = null
         preparedTurnConsumptionBoard = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         runCatching { eatRecoverySound.play() }
         eatTimer.start()
         repaint()
@@ -1057,7 +1047,7 @@ class BoardPanel(
         )
         lastTurnConsumptionAnimationEventId = event.id
         preparedCaptureBoard = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         turnConsumptionTimer.start()
         repaint()
         return true
@@ -1068,21 +1058,21 @@ class BoardPanel(
         captureAnimation = null
         preparedCaptureBoard = null
         preparedTurnConsumptionBoard = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         repaint()
     }
 
     fun cancelEatAnimation() {
         eatTimer.stop()
         eatAnimation = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         repaint()
     }
 
     fun cancelTurnConsumptionAnimation() {
         turnConsumptionTimer.stop()
         turnConsumptionAnimation = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         repaint()
     }
 
@@ -1095,7 +1085,7 @@ class BoardPanel(
         turnConsumptionAnimation = null
         preparedCaptureBoard = null
         preparedTurnConsumptionBoard = null
-        hoveredFoodPosition = null
+        hoveredFood = null
         repaint()
     }
 
@@ -1698,8 +1688,8 @@ class BoardPanel(
     private fun drawHoveredFoodPreview(g: Graphics2D) {
         if (isAnimating) return
         val current = controller.engine ?: return
-        val position = hoveredFoodPosition ?: return
-        val food = current.foodAt(position) ?: return
+        val (position, stackIndex) = hoveredFood ?: return
+        val food = current.foodsAt(position).getOrNull(stackIndex) ?: return
         val cellRect = cellRect(position) ?: return
         val image = if (food.isFaceDown) {
             assets.load("assets/images/foods/food_card_back.png")
@@ -1815,22 +1805,18 @@ class BoardPanel(
         val next = if (current == null || point == null) {
             null
         } else {
-            current.foodPositions.keys.firstOrNull { position ->
-                val foods = current.foodsAt(position)
-                val cellRect = cellRect(position) ?: return@firstOrNull false
-                foods.indices.any { index ->
-                    val cardRect = foodCardRect(
-                        cellRect = cellRect,
-                        scale = foodCardScaleForPhase(current.currentPhase),
-                        stackIndex = index,
-                        stackSize = foods.size,
-                    )
-                    cardRect.contains(point)
-                }
+            current.foodPositions.keys.firstNotNullOfOrNull { position ->
+                val cellRect = cellRect(position) ?: return@firstNotNullOfOrNull null
+                foodCardIndexAt(
+                    point = point,
+                    cellRect = cellRect,
+                    scale = foodCardScaleForPhase(current.currentPhase),
+                    stackSize = current.foodsAt(position).size,
+                )?.let { position to it }
             }
         }
-        if (hoveredFoodPosition != next) {
-            hoveredFoodPosition = next
+        if (hoveredFood != next) {
+            hoveredFood = next
             repaint()
         }
     }
@@ -1928,20 +1914,18 @@ internal fun foodImagePath(type: FoodType): String = when (type) {
     FoodType.FROG -> "assets/images/foods/food_frog.jpg"
 }
 
+/** Opens an asset packaged with the app; a same-named file in the working directory is never read. */
+internal fun openBundledAsset(
+    path: String,
+    classLoader: ClassLoader = Thread.currentThread().contextClassLoader,
+): InputStream? = classLoader.getResourceAsStream(path.removePrefix("assets/").replace('\\', '/'))
+
 class GuiAssets {
     private val cache = mutableMapOf<String, BufferedImage?>()
     private val visibleBoundsCache = mutableMapOf<BufferedImage, Rectangle>()
 
     fun load(path: String): BufferedImage? =
-        cache.getOrPut(path) {
-            val file = File(path)
-            if (file.exists()) {
-                ImageIO.read(file)
-            } else {
-                val resourcePath = path.removePrefix("assets/").replace('\\', '/')
-                Thread.currentThread().contextClassLoader.getResourceAsStream(resourcePath)?.use(ImageIO::read)
-            }
-        }
+        cache.getOrPut(path) { openBundledAsset(path)?.use(ImageIO::read) }
 
     fun tileImage(shape: TileShape): BufferedImage? = load(
         when (shape) {

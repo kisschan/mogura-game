@@ -1,21 +1,39 @@
 # ビルド環境
 
-- JDK 17、Gradle Wrapper 9.8.2、Android Gradle Plugin 9.2.0、Kotlin 2.3.21。
-- ビルドにはリポジトリの `./gradlew`（Windowsでは `.\gradlew.bat`）を使用する。CIも同じWrapperを使い、実行バージョンをログに出力する。
+- JDK 17、Gradle Wrapper 9.9.4、Android Gradle Plugin 9.2.0、Kotlin 2.4.21。
+- ビルドにはリポジトリの `./gradlew` を使用する。このWindows端末では、下記の `.\gradlew-jdk17.bat` を経由して同じWrapperを起動する。CIも同じWrapperを使い、実行バージョンをログに出力する。
 - Android StudioのGradle設定は「Wrapper」を選び、更新後にGradle同期を行う。ローカルに別途インストールした旧Gradleを指定しない。
 
 ```powershell
-.\gradlew.bat --version
-.\gradlew.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
+.\gradlew-jdk17.bat --version
+.\gradlew-jdk17.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
 ```
 
-Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)で追跡する3件の脆弱性修正を含む[公式推奨版](https://docs.gradle.org/9.8.2/release-notes.html)（2026-10-25確認）。配布ZIPのSHA-256を `gradle/wrapper/gradle-wrapper.properties` に固定し、Wrapper JARも[公式チェックサム](https://gradle.org/release-checksums/)と照合している。
+## このWindows端末のMicrosoft JDK 17設定
+
+2026-11-30に、`C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot` の `release` と実行ファイルのメタデータから、Microsoft OpenJDK `17.0.21.1+2-LTS`（x64）を確認した。確認時にJavaは起動していない。
+
+`gradlew-jdk17.bat` は呼び出し中だけ `JAVA_HOME` をこの場所に設定し、同じJDKの `bin` を `PATH` の先頭に置く。Windows全体の環境変数は変更しない。JDKが存在しなければエラーで止まり、他のJavaには切り替えない。
+
+ローカルの `gradle/gradle-daemon-jvm.properties` は `toolchainVersion=17`・`toolchainVendor=MICROSOFT` に変更し、以前のJava 21取得URLを削除した。このファイルは既存の `.gitignore` により追跡対象外。
+
+専用ランチャーは最初の起動から `org.gradle.java.home` と `org.gradle.java.installations.paths` を上記JDKに固定し、`fromEnv=JAVA_HOME`、`auto-detect=false`、`auto-download=false` を指定する。`--no-daemon` により既存daemonの再利用を避ける（必要な場合は指定JDKで一回限りのdaemonを起動する）。固定引数はユーザー引数の後に渡し、実行対象もこのプロジェクトに固定する。後続の固定引数を無効にしてしまう単独の `--` は、Java起動前にエラーで拒否する。
+
+この設定は専用ランチャー経由で適用する。直接 `gradlew.bat` を呼ぶ場合やIDEからのGradle実行には適用されない。Android Studio本体のJBRは別のため、この変更では更新されない。認証情報を含み得る `gradle.properties`・`local.properties`・署名設定は読み取りも変更もしていない。
+
+設定仕様はGradle公式の[Daemon JVM criteria](https://docs.gradle.org/9.9.4/userguide/gradle_daemon.html#sec:daemon_jvm_criteria)と[Java toolchainの自動検出設定](https://docs.gradle.org/9.9.4/userguide/toolchains.html#sec:auto_detection)を参照。
+
+## Gradle Wrapper
+
+Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)で追跡する脆弱性を含め、9.8.2が該当する9件の修正をすべて含む[公式推奨版](https://docs.gradle.org/9.9.4/release-notes.html)（2026-12-22確認）。9.9.1〜9.9.3では一部が残るため使わない。配布ZIPのSHA-256を `gradle/wrapper/gradle-wrapper.properties` に固定し、Wrapper JARも[公式チェックサム](https://gradle.org/release-checksums/)と照合している。
 
 配布ZIPの取得で一時的なHTTP 504などが発生した場合、Wrapperは1秒・2秒・4秒の待機を挟んで最大3回再試行する（初回を含め最大4回）。接続・読み取りのタイムアウトは60秒。取得後は固定SHA-256で検証し、不一致や再試行後も続く取得失敗はエラーとして終了する。
 
-[Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.3.21の完全サポート範囲はGradle 9.3.0／AGP 9.0.0まで。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
+[Kotlinの互換表](https://kotlinlang.org/docs/gradle-configure-project.html)ではKotlin 2.4.21の完全サポート範囲はGradle 9.7.0／AGP 9.3.1まで（2026-12-22確認）。Kotlin 2.3.21のKotlin Gradle pluginには[GHSA-r937-wjx7-w2jp](https://github.com/advisories/GHSA-r937-wjx7-w2jp)があるため、修正済みの2.4系を使う。現在の組み合わせはその範囲外のため、Wrapper更新時は上記の回帰テスト・Android debugビルド・IDE同期を確認する。
 
-更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。開発端末では古いビルドが完了した後、旧バージョンのGradleから `--stop` を実行して停止し、新しいWrapperで再開する。新バージョンの `--stop` だけでは旧バージョンのdaemonを停止できない。
+更新前から起動しているGradle daemonはWrapperの変更だけでは終了しない。古いJavaの起動を避けるため、今回の切り替えでは旧Javaによる `--stop` は実行しない。専用ランチャーでは `--no-daemon` を使い、既存daemonを再利用せずに起動する。
+
+9.9.4へ更新した端末では、[GHSA-35pj-rg5r-8rpv](https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv)に従い、9.9.4で `--stop` を実行してから `<GRADLE_USER_HOME>/daemon/*/registry.bin` を削除する。[GHSA-pcp8-98xm-c6pr](https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr)のため、異常終了したdaemonがある状態で9.8.2の `--status`・`--stop` は使わない。9.9.4の `--stop` は9.8.2のdaemonを止めないため、9.8.2のdaemonは3時間の待機終了か端末の再起動で終わらせてから、`registry.bin` を削除する。
 
 ## 依存物の固定と検証
 
@@ -24,17 +42,19 @@ Gradle 9.8.2は、[Issue #79](https://github.com/kisschan/mogura-game/issues/79)
 意図して依存物を更新するときだけ、次を実行する。
 
 ```powershell
-.\gradlew.bat resolveAndLockAll --write-locks --write-verification-metadata sha256
-.\gradlew.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
+.\gradlew-jdk17.bat resolveAndLockAll --write-locks --write-verification-metadata sha256
+.\gradlew-jdk17.bat :core:test :desktop:test :androidApp:testDebugUnitTest :androidApp:assembleDebug
 ```
 
 生成したハッシュは、その時取得したファイルを記録したものにすぎない。差分と公式配布元のチェックサムを確認してから採用する。不明な検証エラーを消す目的でハッシュを再生成しない。OS別のAndroidビルドツールなど、別環境だけで解決される依存物も同様に照合して追加する。
+
+Android Gradle Plugin本体とそのツール（lint・APK署名・bundletool・jetifier・テスト基盤）は、既知の脆弱性がある版のBouncy Castle・Netty・Guava・jose4j・JDOM・Commons Lang・HttpClientを要求する（2026-12-22確認）。`settings.gradle.kts` の `toolLibraryFixes` で、それより古い要求だけを修正版へ上げている。範囲指定や動的な版の要求は変えない。テスト基盤のgRPCは、古い版をNetty 4.1.111以降で使うとデータが壊れる（[grpc-java#11284](https://github.com/grpc/grpc-java/issues/11284)）ため、AGPがエミュレーター制御で使う1.69.1へ揃えている。配布アプリの実行時依存物には含まれない。置き換え前の版のチェックサムは `gradle/verification-metadata.xml` から削除しており、古い版が再び要求されると検証で失敗する。AGPの更新時は `./gradlew buildEnvironment`（AGP本体側。ロックファイルはない）と `androidApp/gradle.lockfile`（lint・テスト基盤）で要求版を確認し、修正版以上になった項目を削除する。
 
 音源作成スクリプト用のローカル `libs/jlayer-1.0.1.jar` は維持し、Javaを起動する前にスクリプト内の固定SHA-256と照合する。更新時はMaven側と同じ公式配布物であることを確認し、この値も併せて更新する。
 
 ## 開発コンテナとCI
 
-2026-11-07の更新では、開発コンテナをNode.js 24.22.2 LTSのイメージdigestで固定し、Claude Code 2.1.319・Codex CLI 0.167.0を指定した。設定を既存コンテナへ反映するにはコンテナの再ビルドが必要。ホスト側に個別インストールされたCLIのバージョンはこの設定では変わらない。
+開発コンテナはNode.js 24.24.0 LTSのイメージdigestで固定し（2026-12-22更新。24.22.2は11月・12月のNode.jsセキュリティリリースの対象）、Claude Code 2.1.319・Codex CLI 0.167.0を指定している。GitHub CLIはDebian版（2.23.0、既知の脆弱性あり）を使わず、公式リリースの2.108.0を固定したSHA-256で照合してから入れる。設定を既存コンテナへ反映するにはコンテナの再ビルドが必要。ホスト側に個別インストールされたCLIのバージョンはこの設定では変わらない。
 
 CIのActionsは公式リリースの完全commit SHAで固定する。更新時はタグ名だけでなく、そのタグの実commitを照合する。Gradleのキャッシュは `basic` を明示し、JDK 17は最新パッチの取得とダウンロード時の署名検証を有効にする。
 

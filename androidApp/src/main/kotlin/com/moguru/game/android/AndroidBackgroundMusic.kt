@@ -42,8 +42,16 @@ internal interface AndroidLoopingMediaPlayer : AutoCloseable {
     override fun close()
 }
 
+internal enum class AndroidAudioFocusRequestResult {
+    GRANTED,
+
+    /** Another app holds focus, for example during a call; the gain callback follows when it is released. */
+    DELAYED,
+    FAILED,
+}
+
 internal interface AndroidAudioFocus {
-    fun request(): Boolean
+    fun request(): AndroidAudioFocusRequestResult
 
     fun abandon()
 }
@@ -131,9 +139,15 @@ internal class AudioFocusBackgroundMusicPlayer(
         playbackRequested = true
         if (mediaPlayer.isPlaying) return
         if (temporarilyPausedForFocus) return
-        if (!hasFocus && !audioFocus.request()) return
+        if (!hasFocus) {
+            val result = audioFocus.request()
+            if (result == AndroidAudioFocusRequestResult.FAILED) return
+            hasFocus = true
+            // A delayed request waits for onAudioFocusGain exactly like a transient loss.
+            temporarilyPausedForFocus = result == AndroidAudioFocusRequestResult.DELAYED
+            if (temporarilyPausedForFocus) return
+        }
 
-        hasFocus = true
         mediaPlayer.start()
     }
 
@@ -284,13 +298,18 @@ private class AudioManagerAudioFocus(
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build(),
         )
+        .setAcceptsDelayedFocusGain(true)
         .setOnAudioFocusChangeListener { focusChange ->
             focusChange.asAndroidAudioFocusChange()?.let(onFocusChange)
         }
         .build()
 
-    override fun request(): Boolean =
-        audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    override fun request(): AndroidAudioFocusRequestResult =
+        when (audioManager.requestAudioFocus(focusRequest)) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> AndroidAudioFocusRequestResult.GRANTED
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> AndroidAudioFocusRequestResult.DELAYED
+            else -> AndroidAudioFocusRequestResult.FAILED
+        }
 
     override fun abandon() {
         audioManager.abandonAudioFocusRequest(focusRequest)

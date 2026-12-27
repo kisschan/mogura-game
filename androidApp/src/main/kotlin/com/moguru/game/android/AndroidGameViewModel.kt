@@ -195,6 +195,7 @@ private data class AndroidTurnConsumptionDisplaySnapshot(
     val hungerMarkers: List<AndroidHungerMarkerUiState>,
     val logs: List<String>,
     val lastMessage: String?,
+    val selectedMovePosition: Position?,
 )
 
 /** A playback or dice landing the UI reported as finished. */
@@ -416,7 +417,8 @@ class AndroidGameViewModel(
         cpuPlayerIds = saved.cpuPlayerIds
         cpuDifficulties = saved.cpuDifficulties
         setupCpuDifficulties = setupPlayerIds.map { cpuDifficulties[it] ?: CpuDifficulty.NORMAL }
-        selectedStartPlayerIndex = saved.game.engine.currentPlayerIndex
+        // The save has no start player; its current turn is not one.
+        selectedStartPlayerIndex = selectedStartPlayerIndex.takeIf { it < selectedPlayerCount } ?: 0
         selectedMovePosition = saved.selectedMovePosition
         boardPiecesTransparent = saved.boardPiecesTransparent
         showResumeEntry = false
@@ -479,9 +481,11 @@ class AndroidGameViewModel(
         }
         check(pendingSave == null)
         val game = controller.exportSnapshot()
+        // A frozen display still marks the finished turn's destination; the saved turn has none.
+        val selection = next.selectedMovePosition.takeIf { turnConsumptionAnimation == null }
         val previous = savedGame
         if (previous != null && game == previous.game &&
-            next.selectedMovePosition == previous.selectedMovePosition &&
+            selection == previous.selectedMovePosition &&
             boardPiecesTransparent == previous.boardPiecesTransparent &&
             cpuPlayerIds == previous.cpuPlayerIds && cpuDifficulties == previous.cpuDifficulties
         ) {
@@ -491,7 +495,7 @@ class AndroidGameViewModel(
         val saved = SavedGame(
             game = game, revision = (savedGame?.revision ?: 0) + 1,
             savedAtMillis = System.currentTimeMillis(),
-            selectedMovePosition = next.selectedMovePosition,
+            selectedMovePosition = selection,
             boardPiecesTransparent = boardPiecesTransparent,
             lastMessage = if (turnConsumptionAnimation != null) turnConsumptionPostMessage else next.lastMessage,
             cpuPlayerIds = cpuPlayerIds,
@@ -618,6 +622,7 @@ class AndroidGameViewModel(
         if (operationBlocked()) return
         session.restartChapter()
         tutorialCompleted = null
+        tutorialRecordedChapter = null
         playbackGeneration++
         clearPresentation()
         selectedMovePosition = null
@@ -1428,7 +1433,9 @@ class AndroidGameViewModel(
             eatAnimation = eatAnimation,
             turnConsumptionAnimation = turnConsumptionAnimation,
             persistence = persistenceState(),
-            selectedMovePosition = if (controller.engine?.currentPhase == TurnPhase.MOVE) {
+            selectedMovePosition = if (frozenDisplay != null) {
+                frozenDisplay.selectedMovePosition
+            } else if (controller.engine?.currentPhase == TurnPhase.MOVE) {
                 val targets = controller.moveTargets()
                 selectedMovePosition?.takeIf { it in targets }
                     // Practice starts on the guided destination instead of the first one.
@@ -1476,6 +1483,7 @@ class AndroidGameViewModel(
             hungerMarkers = displayed.hungerMarkers,
             logs = displayed.logs,
             lastMessage = displayed.lastMessage,
+            selectedMovePosition = displayed.selectedMovePosition,
         )
     }
 
@@ -1489,6 +1497,7 @@ class AndroidGameViewModel(
             hungerMarkers = if (isGameStarted) buildHungerMarkers() else emptyList(),
             logs = if (isGameStarted) controller.logs else emptyList(),
             lastMessage = lastMessage,
+            selectedMovePosition = null,
         )
     }
 

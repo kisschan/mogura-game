@@ -103,6 +103,15 @@ class FoodDisplayTest {
     }
 
     @Test
+    fun `hover picks the visible card of a stack`() {
+        val cell = Rectangle(10, 20, 100, 80)
+
+        assertEquals(0, foodCardIndexAt(Point(80, 70), cell, 0.5, stackSize = 2))
+        assertEquals(1, foodCardIndexAt(Point(104, 94), cell, 0.5, stackSize = 2))
+        assertEquals(null, foodCardIndexAt(Point(20, 30), cell, 0.5, stackSize = 2))
+    }
+
+    @Test
     fun `stacked food cards offset older visible cards up and left`() {
         val cell = Rectangle(10, 20, 100, 80)
 

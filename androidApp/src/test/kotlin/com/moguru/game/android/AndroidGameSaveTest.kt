@@ -170,6 +170,30 @@ class AndroidGameSaveTest {
     }
 
     @Test
+    fun `ending the turn from a chosen destination saves the next turn without that destination`() {
+        val initial = controller().apply { startNewGame(2) }.exportSnapshot()
+        val ready = initial.copy(engine = initial.engine.copy(currentPhase = TurnPhase.MOVE,
+            tileDiscardPile = initial.engine.tileDiscardPile + listOfNotNull(initial.pendingDigDrawnTile),
+            tiles = initial.engine.tiles.mapValues { it.value.rotate(Rotation.DEG_90).flip() }),
+            pendingDigDrawnTile = null)
+        val target = MoguraGameController.fromSnapshot(ready).moveTargets().last()
+        val store = Store().apply { saved = SavedGame(ready, 1, 1) }
+        val vm = AndroidGameViewModel(controller(), store)
+        vm.resumeSavedGame()
+        vm.selectMoveTarget(target)
+
+        vm.finishTurn()
+
+        val playback = vm.uiState.value.turnConsumptionAnimation!!
+        assertEquals(target, vm.uiState.value.selectedMovePosition)
+        assertEquals(null, store.saved!!.selectedMovePosition)
+        val revision = store.saved!!.revision
+        vm.finishTurnConsumptionAnimation(playback.id)
+        assertEquals(null, vm.uiState.value.selectedMovePosition)
+        assertEquals(revision, store.saved!!.revision)
+    }
+
+    @Test
     fun `next players move phase starts at the first target instead of the previous selection`() {
         val initial = controller().apply { startNewGame(2) }.exportSnapshot()
         val ready = initial.copy(engine = initial.engine.copy(currentPhase = TurnPhase.MOVE,
@@ -197,6 +221,26 @@ class AndroidGameSaveTest {
         assertNotEquals(oldTarget, targets.first())
         assertEquals(targets.first(), vm.uiState.value.selectedMovePosition)
         assertEquals(targets.first(), store.saved!!.selectedMovePosition)
+    }
+
+    @Test
+    fun `resuming a game keeps the chosen start player instead of taking over the current turn`() {
+        val initial = controller().apply { startNewGame(2) }.exportSnapshot()
+        val secondPlayersTurn = initial.copy(engine = initial.engine.copy(currentPlayerIndex = 1))
+        for ((chosenSeat, expectedSeat) in listOf(0 to 0, 1 to 1, 2 to 0)) {
+            val store = Store().apply { saved = SavedGame(secondPlayersTurn, 1, 1) }
+            val vm = AndroidGameViewModel(controller(), store)
+            vm.chooseNewGame()
+            vm.selectPlayerCount(3)
+            vm.selectStartPlayer(chosenSeat)
+            vm.returnToSetup()
+
+            vm.resumeSavedGame()
+            vm.returnToSetup()
+
+            assertEquals(2, vm.uiState.value.selectedPlayerCount)
+            assertEquals(expectedSeat, vm.uiState.value.selectedStartPlayerIndex, "chosen seat $chosenSeat")
+        }
     }
 
     @Test

@@ -556,6 +556,23 @@ class AndroidTutorialTest {
     // ---- Leftover opponent timers and playback callbacks ----
 
     @Test
+    fun `restarting the last chapter during its final meal keeps it resumable after the process ends`() {
+        val progress = ProgressStore()
+        val lesson = TutorialLessonId.DICE_ESCAPE
+        val h = Harness(progress = progress)
+        h.vm.startTutorial(lesson, fromBeginning = true)
+        h.queue(solution(lesson).flatten())
+        h.runUntil { it.eatAnimation != null && progress.value.interrupted() == null }
+
+        h.vm.restartTutorialChapter()
+
+        // The process ends here, in the middle of the restarted chapter.
+        val offer = requireNotNull(Harness(progress = progress).state.tutorialResume)
+        assertEquals(lesson, offer.lesson)
+        assertEquals(1, offer.resumeChapter)
+    }
+
+    @Test
     fun `opponent timers left from before a restart or exit change nothing`() {
         val h = Harness()
         // Only the robbery lessons keep a scripted opponent.

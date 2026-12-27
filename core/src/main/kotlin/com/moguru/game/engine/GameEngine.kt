@@ -435,7 +435,7 @@ class GameEngine(
      */
     fun evictFromNest(owner: Player): Boolean {
         owner.moveTo(owner.nestPosition)
-        val intruders = players.filter { it != owner && it.position == owner.nestPosition }
+        val intruders = players.filter { it != owner && !it.isEliminated && it.position == owner.nestPosition }
         if (intruders.isEmpty()) return false
 
         val evictTo = Board.NEST_EVICTION_DESTINATIONS[owner.nestPosition] ?: return false

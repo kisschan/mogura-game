@@ -223,6 +223,25 @@ class MoguraGameControllerTest {
     }
 
     @Test
+    fun `choosing a face-down capture target keeps its type hidden until a capture is attempted`() {
+        val controller = testController()
+        controller.startNewGame(2)
+        val engine = controller.engine!!
+        val player = controller.currentPlayer!!
+        placeFoodForCapture(engine, player, FoodCard(FoodType.BEETLE_LARVA, emptyMap(), isFaceDown = false))
+        engine.placeFoodAt(player.position, FoodCard(FoodType.EARTHWORM, emptyMap(), isFaceDown = true))
+        engine.advancePhase()
+        engine.advancePhase()
+
+        val faceDown = controller.selectCaptureTarget(1)
+        val faceUp = controller.selectCaptureTarget(0)
+
+        assertTrue(faceDown.success)
+        assertEquals("裏向きのエサ を捕獲対象にしました。", faceDown.message)
+        assertEquals("カブトムシの幼虫 を捕獲対象にしました。", faceUp.message)
+    }
+
+    @Test
     fun `last dice roll clears when a later capture needs no dice`() {
         val controller = testController()
         controller.startNewGame(2)
@@ -765,6 +784,38 @@ class MoguraGameControllerTest {
         assertFalse(actionsAfterHomecoming.canEat)
         assertTrue(skipCapture.success)
         assertTrue(finish.success)
+        assertEquals(GameState.FINISHED, engine.gameState)
+        assertEquals(player, engine.checkWinCondition())
+    }
+
+    @Test
+    fun `winning homecoming at one health still offers a meal because the win is judged after the turn cost`() {
+        val controller = testController()
+        controller.startNewGame(2)
+        val engine = controller.engine!!
+        val player = controller.currentPlayer!!
+        repeat(2) {
+            player.carryFood(FoodCard.createDummyCards(FoodType.BEETLE_LARVA).first())
+            player.storeFood()
+        }
+        player.carryFood(FoodCard.createDummyCards(FoodType.CENTIPEDE).first())
+        repeat(Player.MAX_HEALTH - 1) { player.reduceHealth(isOnSurface = false) }
+        player.moveTo(Position(1, 1))
+        engine.boardState.placeTile(
+            Position(1, 1),
+            HoleTile(TileShape.STRAIGHT).rotate(Rotation.DEG_90).flip(),
+        )
+        engine.advancePhase()
+
+        assertTrue(controller.moveTo(player.nestPosition).success)
+        assertTrue(controller.skipPhase().success)
+        assertEquals(TurnPhase.DECIDE, engine.currentPhase)
+        assertTrue(controller.playScreenUiState().actionAvailability.canEat)
+        assertTrue(controller.eatPendingFood().success)
+        assertTrue(controller.finishTurn().success)
+
+        assertEquals(1, player.health)
+        assertEquals(4, player.score)
         assertEquals(GameState.FINISHED, engine.gameState)
         assertEquals(player, engine.checkWinCondition())
     }

@@ -571,7 +571,8 @@ class MoguraGameController(
         }
 
         selectedCaptureFoodIndex = index
-        return GameActionResult(true, "${foods[index].type.displayName()} を捕獲対象にしました。")
+        val label = foods[index].let { if (it.isFaceDown) "裏向きのエサ" else it.type.displayName() }
+        return GameActionResult(true, "$label を捕獲対象にしました。")
     }
 
     fun canRobbery(): Boolean {
@@ -1122,7 +1123,9 @@ class MoguraGameController(
             addLog("${player.name} が巣を守り、侵入者を追い出しました。")
         }
 
-        if (player.storedFoods.isNotEmpty() && current.checkWinCondition() == null) {
+        // 勝利判定は体力消費の後。巣での消費（1）に耐えられなければ、勝利点でも食事を選べるようにする。
+        val winsThisTurn = current.checkWinCondition() != null && player.health > 1
+        if (player.storedFoods.isNotEmpty() && !winsThisTurn) {
             ownNestEatEligiblePlayers.add(player.id)
         }
     }

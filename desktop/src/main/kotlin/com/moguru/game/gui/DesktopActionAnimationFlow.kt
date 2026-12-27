@@ -21,8 +21,8 @@ internal class DesktopActionAnimationFlow(
         if (!result.success) {
             boardPanel.clearPreparedCaptureAnimation()
             boardPanel.clearPreparedTurnConsumptionAnimation()
-            showFailure(result.message)
             refresh()
+            showFailure(result.message)
             return
         }
 

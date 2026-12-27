@@ -7,6 +7,7 @@ import com.moguru.game.model.EscapeDirection
 import com.moguru.game.model.FoodCard
 import com.moguru.game.model.FoodType
 import com.moguru.game.model.HoleTile
+import com.moguru.game.model.Player
 import com.moguru.game.model.Position
 import com.moguru.game.model.TileShape
 import com.moguru.game.util.FixedDiceRoller
@@ -415,6 +416,20 @@ class GameEngineTest {
         val evicted = engine.evictFromNest(owner)
         assertTrue(evicted)
         assertNotEquals(owner.nestPosition, intruder.position)
+    }
+
+    @Test
+    fun `脱落したモグラは巣へ戻っても追い出しの対象にならない`() {
+        setupDefaultGame()
+        val owner = engine.players[0]
+        val eliminated = engine.players[1]
+        owner.moveTo(Position(1, 1))
+        eliminated.moveTo(owner.nestPosition)
+        repeat(Player.MAX_HEALTH) { eliminated.reduceHealth(isOnSurface = false) }
+        assertTrue(eliminated.isEliminated)
+
+        assertFalse(engine.evictFromNest(owner))
+        assertEquals(owner.nestPosition, eliminated.position)
     }
 
     @Test

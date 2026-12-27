@@ -2800,7 +2800,7 @@ private fun BoardView(
                         .boardRect(maxWidth, maxHeight, cellRect(cell.position, scale = 1f))
                         .zIndex(BOARD_CLICK_TARGET_Z)
                         .semantics {
-                            contentDescription = cellDescription(cell) +
+                            contentDescription = cellDescription(state, cell) +
                                 if (cell.position in practiceTargets) "、練習の対象" else ""
                             if (cell.position == selectedMoveTargetPosition) {
                                 selected = true
@@ -3365,11 +3365,11 @@ private fun connectionPortStrokeColor(tone: AndroidConnectionTone): Color = when
     AndroidConnectionTone.BLOCKED -> Color(0xFF5A180F)
 }
 
-private fun cellDescription(cell: AndroidBoardCellUiState): String =
+internal fun cellDescription(state: AndroidGameUiState, cell: AndroidBoardCellUiState): String =
     buildList {
         add("マス ${cell.position.col + 1},${cell.position.row + 1}")
         cell.tile?.let { tile ->
-            add(if (tile.isFaceDown) "裏向きタイル" else "${tile.shape.boardLabel()} ${tile.rotation.steps * 90}度")
+            add(if (tile.isFaceDown) "裏向きタイル" else "${tile.shape.boardLabel()} ${digPreviewRotationFor(state, cell).steps * 90}度")
         }
         if (cell.foods.isNotEmpty()) {
             add(
