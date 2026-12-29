@@ -35,6 +35,29 @@ Gradle 9.9.4は、[Issue #83](https://github.com/kisschan/mogura-game/issues/83)
 
 9.9.4へ更新した端末では、[GHSA-35pj-rg5r-8rpv](https://github.com/gradle/gradle/security/advisories/GHSA-35pj-rg5r-8rpv)に従い、9.9.4で `--stop` を実行してから `<GRADLE_USER_HOME>/daemon/*/registry.bin` を削除する。[GHSA-pcp8-98xm-c6pr](https://github.com/gradle/gradle/security/advisories/GHSA-pcp8-98xm-c6pr)のため、異常終了したdaemonがある状態で9.8.2の `--status`・`--stop` は使わない。9.9.4の `--stop` は9.8.2のdaemonを止めないため、9.8.2のdaemonは3時間の待機終了か端末の再起動で終わらせてから、`registry.bin` を削除する。
 
+## 通信先の証明書（truststore）
+
+Gradleは、通信先を確かめる証明書の一覧として `gradle/certs/gradle-truststore.p12` を使う（`gradle.properties` で指定。公開の証明書だけで、パスワードなしで読める）。中身は次の2つ。片方だけでは、AvastがHTTPSを検査しているかどうかによって `PKIX path building failed` で止まる。CIは毎回、標準の一覧だけで作り直す。
+
+- JDK 17の標準の一覧（`cacerts`）。JDK 17.0.21.1時点のもので、作り直すまで更新されない。
+- Avastの検査用の証明書（`avast-web-mail-shield-root.cer`、2026-05-15に登録）。このリポジトリを使う他の環境でも信頼されるため、Avastの検査を使わなくなったら、最後の行を省いて作り直す。
+
+次のどちらかのときに作り直す。どちらでもなければ、同じ中身になるだけでエラーは直らない。
+
+- JDKを更新したとき: 1行目のフォルダー名を新しいJDKに直してから実行する。
+- Avastの証明書が替わったとき: 先に `.cer` を新しいものに置き換える。
+
+```powershell
+$jdk = 'C:\Program Files\Microsoft\jdk-17.0.21.102-hotspot'
+$store = 'gradle\certs\gradle-truststore.p12'
+$plain = '-J-Dkeystore.pkcs12.certProtectionAlgorithm=NONE', '-J-Dkeystore.pkcs12.macAlgorithm=NONE'
+Remove-Item $store
+& "$jdk\bin\keytool.exe" @plain -importkeystore -srckeystore "$jdk\lib\security\cacerts" -srcstorepass changeit -destkeystore $store -deststoretype PKCS12 -deststorepass changeit -noprompt
+& "$jdk\bin\keytool.exe" @plain -importcert -alias avast-web-mail-shield-root -file gradle\certs\avast-web-mail-shield-root.cer -keystore $store -storetype PKCS12 -storepass changeit -noprompt
+```
+
+途中で失敗したら、`git restore gradle/certs/gradle-truststore.p12` で元に戻す。起動中のGradleは古い一覧を使い続けることがあるため、Android Studioは開き直す。
+
 ## 依存物の固定と検証
 
 各モジュールの `gradle.lockfile` で解決した依存バージョンを固定し、`gradle/verification-metadata.xml` のSHA-256で外部依存のPOM・JAR・AAR等を検証する。通常のビルドではロックの不足・変更やハッシュ不一致をエラーにし、CIは `--dependency-verification strict` を明示する。DesktopのJLayerもMaven座標 `javazoom:jlayer:1.0.1` から取得し、検証対象に含める。
